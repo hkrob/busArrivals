@@ -65,6 +65,8 @@ dependencies {
     implementation(libs.androidx.compose.icons)
     implementation(libs.androidx.datastore)
     implementation(libs.androidx.work)
+    implementation(libs.androidx.glance)
+    implementation(libs.androidx.glance.material3)
     implementation(libs.osmdroid)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)

@@ -102,9 +102,21 @@ class MainActivity : ComponentActivity() {
         vm.selectTab(Tab.About)
     }
 
+    /** A tap on the widget: busarrivals://bus/<favourite key>, or busarrivals://favourites. */
+    private fun openFromWidget(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme != "busarrivals") return
+        intent.data = null
+        when (uri.host) {
+            "bus" -> uri.lastPathSegment?.let { vm.openFavouriteBus(it) }
+            "favourites" -> vm.selectTab(Tab.Favourites)
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openRequestedUpdate(intent)
+        openFromWidget(intent)
     }
 
     private fun hasLocationPermission() =
@@ -141,6 +153,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         HkMap.configure(applicationContext, vm.currentVersion)
         openRequestedUpdate(intent)
+        if (savedInstanceState == null) openFromWidget(intent)
         setContent {
             val settings by vm.settings.collectAsState()
             val dark = resolveDark(settings.theme)

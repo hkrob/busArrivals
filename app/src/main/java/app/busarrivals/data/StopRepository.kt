@@ -85,17 +85,22 @@ class StopRepository(
     /** Loads what's cached straight away, then refreshes whatever is stale. Safe to call repeatedly. */
     fun start() {
         scope.launch {
-            loadLock.withLock {
-                withContext(Dispatchers.IO) {
-                    if (kmb.isEmpty()) runCatching { json.decodeFromString(KmbCache.serializer(), kmbFile.readText()) }.getOrNull()?.let { kmb = it.stops }
-                    if (ctb == null) runCatching { json.decodeFromString(CtbIndex.serializer(), ctbFile.readText()) }.getOrNull()?.let {
-                        ctb = it
-                        _index.value = IndexState.Ready
-                    }
-                }
-                publish()
-            }
+            loadCached()
             refresh()
+        }
+    }
+
+    /** Just what's saved on the phone, no network: enough for the widget and alerts to know every stop's ids. */
+    suspend fun loadCached() {
+        loadLock.withLock {
+            withContext(Dispatchers.IO) {
+                if (kmb.isEmpty()) runCatching { json.decodeFromString(KmbCache.serializer(), kmbFile.readText()) }.getOrNull()?.let { kmb = it.stops }
+                if (ctb == null) runCatching { json.decodeFromString(CtbIndex.serializer(), ctbFile.readText()) }.getOrNull()?.let {
+                    ctb = it
+                    _index.value = IndexState.Ready
+                }
+            }
+            if (byKey.isEmpty()) publish()
         }
     }
 

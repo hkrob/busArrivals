@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.busarrivals.data.ArrivalSort
 import app.busarrivals.data.Arrivals
 import app.busarrivals.data.Company
+import app.busarrivals.data.Names
 import app.busarrivals.data.FavRoute
 import app.busarrivals.data.Geo
 import app.busarrivals.ui.HkMap
@@ -30,6 +31,11 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import app.busarrivals.widget.WidgetData
+import app.busarrivals.widget.FavouritesWidget
+import androidx.glance.appwidget.updateAll
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -162,6 +168,16 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     private var poll: Job? = null
 
     init {
+        // A favourite bus added or removed: redraw the widget (if there is one) with fresh times.
+        viewModelScope.launch {
+            c.settings.favRoutes.map { l -> l.map { it.key } }.distinctUntilChanged().drop(1).collect {
+                val ctx: Application = getApplication()
+                if (WidgetData.hasWidgets(ctx)) {
+                    WidgetData.refresh(ctx)
+                    runCatching { FavouritesWidget().updateAll(ctx) }
+                }
+            }
+        }
         // When the stop list arrives (or changes), move favourites saved under a merged-away id onto the merged stop.
         viewModelScope.launch {
             c.stops.stops.collect { list ->
@@ -341,6 +357,8 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
                 }
             }
         }
+        // The widget shows the same buses: give it these times rather than have it fetch them again.
+        WidgetData.handOver(getApplication(), favRoutes.value, _favArrivals.value, settings.value.lang)
     }
 
     fun setSort(s: ArrivalSort) = viewModelScope.launch { c.settings.setSort(s) }
@@ -362,6 +380,13 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
 
     /** The stop for "CO:id", including merged-away ids. */
     fun findStop(key: String): Stop? = c.stops.find(key)
+
+    /** Opens a favourite bus's page by its key: a tap on the widget. */
+    fun openFavouriteBus(key: String) = viewModelScope.launch {
+        val f = c.settings.favRoutes.first().firstOrNull { it.key == key } ?: return@launch selectTab(Tab.Favourites)
+        selectTab(Tab.Favourites)
+        openBus(c.stops.resolve(f.stop.toStop()), RouteArrivals(f.co, f.route, f.dir, f.serviceType, f.dest, emptyList(), Names("", "")))
+    }
 
     fun messageShown() { _message.value = null }
 
