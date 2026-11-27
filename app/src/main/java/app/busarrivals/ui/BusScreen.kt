@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.text.font.FontWeight
@@ -85,6 +86,8 @@ interface BusActions {
     fun cancelAlert()
     /** Opens the full map on the Home tab at your stop. */
     fun showOnMap() {}
+    /** Opens the full map on the Home tab at a stop on the route. */
+    fun showStopOnMap(s: RouteStop) {}
 }
 
 private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
@@ -101,7 +104,13 @@ fun stateOf(line: RouteLine, i: Int): StopState = when {
 }
 
 @Composable
-fun BusContent(ui: BusUi, actions: BusActions, map: (@Composable (Modifier) -> Unit)? = null) {
+fun BusContent(
+    ui: BusUi,
+    actions: BusActions,
+    map: (@Composable (Modifier) -> Unit)? = null,
+    /** The small map for a stop on the route, or null when its place isn't known. */
+    stopMap: (RouteStop) -> (@Composable (Modifier) -> Unit)? = { null },
+) {
     val pal = Pal.current
     val d = ui.detail
     val r = d.row
@@ -109,6 +118,8 @@ fun BusContent(ui: BusUi, actions: BusActions, map: (@Composable (Modifier) -> U
     val list = rememberLazyListState()
     // Passed stops beyond the last couple fold into one row, so the bus and your stop sit right under the arrivals.
     var showPassed by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    // The stop on the route whose small map is open under it (tap a stop to open, tap again to close).
+    var mapAt by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "#bar") {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -186,16 +197,29 @@ fun BusContent(ui: BusUi, actions: BusActions, map: (@Composable (Modifier) -> U
             val shown = line.stops.withIndex().drop(hidden)
             items(shown.toList(), key = { (i, s) -> "s$i:${s.id}" }) { (i, s) ->
                 val busHere = line.busBefore == i
+                val key = "$i:${s.id}"
+                val stopMapHere = stopMap(s)
                 StopLineRow(
                     s, RouteTrack.ourTime(line, i), stateOf(line, i), ui.lang, ui.now,
                     favourite = "${d.row.co.name}:${s.id}" in ui.favStopKeys, onLongPress = { actions.toggleStop(s) },
                     first = i == 0, last = i == line.stops.lastIndex,
                     busArriving = busHere && !line.busAtStop,
                     busAtStop = busHere && line.busAtStop,
+                    mapOpen = mapAt == key,
+                    onTap = stopMapHere?.let { { mapAt = if (mapAt == key) null else key } },
                 )
+                if (mapAt == key && stopMapHere != null) {
+                    // The route line carries on beside the map, in the colour of the segment after this stop.
+                    val after = if (i == line.stops.lastIndex) Color.Transparent
+                        else if (stateOf(line, i) == StopState.Passed) pal.subtext.copy(alpha = 0.3f) else pal.accent
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                        Box(Modifier.padding(start = 40.dp).width(4.dp).fillMaxHeight().background(after))
+                        Box(Modifier.weight(1f)) { StopMapCard(stopMapHere) { actions.showStopOnMap(s) } }
+                    }
+                }
             }
             item(key = "#hint") {
-                Text("Touch and hold a stop to add it to favourites.", color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+                Text("Tap a stop to see where it is. Touch and hold to add it to favourites.", color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
             }
         }
     }
@@ -280,6 +304,7 @@ private fun StopLineRow(
     s: RouteStop, time: Instant?, state: StopState, lang: Lang, now: Instant,
     favourite: Boolean, onLongPress: () -> Unit,
     first: Boolean, last: Boolean, busArriving: Boolean, busAtStop: Boolean,
+    mapOpen: Boolean = false, onTap: (() -> Unit)? = null,
 ) {
     val pal = Pal.current
     val passed = state == StopState.Passed
@@ -295,15 +320,19 @@ private fun StopLineRow(
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val longLabel = if (favourite) "Remove stop from favourites" else "Add stop to favourites"
 
-    // Only touch and hold does anything here, so no tap ripple: a long press, plus the same action for TalkBack.
+    // Tap shows the stop's small map; touch and hold favourites it. The same two actions for TalkBack.
     Column(
         Modifier.fillMaxWidth()
-            .pointerInput(onLongPress) {
-                detectTapGestures(onLongPress = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onLongPress() })
+            .pointerInput(onLongPress, onTap) {
+                detectTapGestures(
+                    onTap = onTap?.let { t -> { _ -> t() } },
+                    onLongPress = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onLongPress() },
+                )
             }
             .semantics(mergeDescendants = true) {
                 contentDescription = spoken
                 onLongClick(longLabel) { onLongPress(); true }
+                if (onTap != null) onClick(if (mapOpen) "Hide map" else "Show where this stop is") { onTap(); true }
             },
     ) {
         if (busArriving) BusMarkerRow(pal.subtext.copy(alpha = 0.3f), pal.accent)

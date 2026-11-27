@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -289,8 +290,11 @@ class ScreensTest {
                             override fun setAlert(minutes: Int) { log += "alert $minutes" }
                             override fun cancelAlert() { log += "cancel" }
                             override fun showOnMap() { log += "map" }
+                            override fun showStopOnMap(s: app.busarrivals.data.RouteStop) { log += "map ${s.id}" }
                         },
-                    ) { mod -> Box(mod.background(Color(0xFFDDE5EC))) }
+                        map = { mod -> Box(mod.background(Color(0xFFDDE5EC))) },
+                        stopMap = { { mod -> Box(mod.background(Color(0xFFDDE5EC))) } },
+                    )
                 }
             }
         }
@@ -308,7 +312,11 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Set an arrival alert").performClick()
         rule.onNodeWithText("5 min away").performClick()
         rule.onNodeWithContentDescription("Map showing where this stop is").performScrollTo().performClick()
-        assertEquals(listOf("stop K6", "alert 5", "map"), log)
+        // Tap a stop on the route: its own small map opens under it, and that map opens the full one.
+        rule.onNodeWithText("Kowloon City Plaza").performScrollTo().performClick()
+        rule.onAllNodesWithContentDescription("Map showing where this stop is").assertCountEquals(2)
+        rule.onAllNodesWithContentDescription("Map showing where this stop is")[1].performScrollTo().performClick()
+        assertEquals(listOf("stop K6", "alert 5", "map", "map K6"), log)
     }
 
     @Test fun routesTabSearchesByNumberAndCompanyThenListsStops() {

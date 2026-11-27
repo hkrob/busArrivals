@@ -246,8 +246,18 @@ class MainActivity : ComponentActivity() {
                                         vm.closeBus()
                                         vm.showOnMap(s)
                                     }
+                                    override fun showStopOnMap(s: app.busarrivals.data.RouteStop) {
+                                        val st = vm.findStop("${openBus.row.co.name}:${s.id}") ?: return
+                                        vm.closeBus()
+                                        vm.showOnMap(st)
+                                    }
                                 },
                                 map = { mod -> app.busarrivals.ui.StopMap(openBus.stop, vm.location.collectAsState().value, dark, settings.lang, Pal.current.accent, mod) },
+                                stopMap = { rs ->
+                                    vm.findStop("${openBus.row.co.name}:${rs.id}")?.let { st ->
+                                        { mod -> app.busarrivals.ui.StopMap(st, vm.location.collectAsState().value, dark, settings.lang, Pal.current.accent, mod) }
+                                    }
+                                },
                             )
                         } else {
                             Screens(tab, dark, askLocation = { recentreAfterGrant[0] = true; askLocation() })
