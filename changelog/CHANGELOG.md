@@ -3,6 +3,12 @@
 Newest first. Each "## version" section is used for that version's GitHub release notes
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 
+## 1.4.0
+- Arrival alerts: on a bus's page, tap the bell and choose 2, 5, 10 or 15 minutes. You get a notification when that bus is that close, even with the app closed. Cancel any time from the page or the notification.
+- Home-screen widget: your favourite buses with their next times, soonest first. It refreshes every 15 minutes, has its own refresh button, and tapping a bus opens its page.
+- Stops listed twice by KMB at the same spot are now one stop showing all of its buses (about 1,000 fewer duplicates on the map and in the nearest list). Favourites saved on a duplicate move over automatically.
+- Fixed: opening Favourites straight after starting the app could show "Loading" for up to 30 seconds.
+
 ## 1.3.0
 - New Routes tab: search any KMB / LWB or Citybus route by number, filter by company, and see its stops in order. Tap a stop for that bus's arrivals there; "Other direction" flips the route.
 - Touch and hold a stop on a bus's route, or in the Routes tab, to add it to your favourite stops. Favourite stops are marked with a star.
