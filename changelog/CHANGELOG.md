@@ -3,6 +3,9 @@
 Newest first. Each "## version" section is used for that version's GitHub release notes
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 
+## 1.5.0
+- Stop names in both languages: on the About tab, choose "Both 兩者" to see each stop name and destination in English with the Chinese underneath. The map's own labels stay in English.
+
 ## 1.4.0
 - Arrival alerts: on a bus's page, tap the bell and choose 2, 5, 10 or 15 minutes. You get a notification when that bus is that close, even with the app closed. Cancel any time from the page or the notification.
 - Home-screen widget: your favourite buses with their next times, soonest first. It refreshes every 15 minutes, has its own refresh button, and tapping a bus opens its page.

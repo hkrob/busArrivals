@@ -159,7 +159,8 @@ private fun RouteRow(r: RouteInfo, lang: Lang, onClick: () -> Unit) {
         RouteBadge(r.route, r.co)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text("→ " + r.dest.of(lang), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("→ " + r.dest.main(lang), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            SecondName(r.dest, lang, 14.sp, color = pal.text, modifier = Modifier.padding(start = 18.dp))
             Text(
                 "from " + r.orig.of(lang) + if (r.special) " · special" else "",
                 color = pal.subtext, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -203,7 +204,8 @@ private fun RouteStops(ui: RoutesUi, v: RouteView, actions: RoutesActions) {
                 RouteBadge(r.route, r.co)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("→ " + r.dest.of(ui.lang), color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.Light, lineHeight = 28.sp, modifier = Modifier.semantics { heading() })
+                    Text("→ " + r.dest.main(ui.lang), color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.Light, lineHeight = 28.sp, modifier = Modifier.semantics { heading() })
+                    SecondName(r.dest, ui.lang, 17.sp, color = pal.text, maxLines = 2, modifier = Modifier.padding(start = 24.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CompanyTag(r.co)
                         Text("from " + r.orig.of(ui.lang) + if (r.special) " · special" else "", color = pal.subtext, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -255,10 +257,10 @@ private fun RouteStopRow(s: Stop, n: Int, lang: Lang, favourite: Boolean, first:
         }
         Spacer(Modifier.width(12.dp))
         Text("$n", color = pal.subtext, fontSize = 13.sp, modifier = Modifier.width(28.dp))
-        Text(
-            s.name.of(lang), color = pal.text, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).padding(vertical = 12.dp),
-        )
+        Column(Modifier.weight(1f, fill = false).padding(vertical = 12.dp)) {
+            Text(s.name.main(lang), color = pal.text, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            SecondName(s.name, lang, 14.sp)
+        }
         if (favourite) {
             Spacer(Modifier.width(6.dp))
             Icon(Icons.Filled.Star, null, tint = pal.warning, modifier = Modifier.size(16.dp))

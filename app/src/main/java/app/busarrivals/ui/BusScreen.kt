@@ -131,9 +131,10 @@ fun BusContent(ui: BusUi, actions: BusActions) {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "→ " + r.dest.of(ui.lang), color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.Light, lineHeight = 28.sp,
+                        "→ " + r.dest.main(ui.lang), color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.Light, lineHeight = 28.sp,
                         modifier = Modifier.semantics { heading() },
                     )
+                    SecondName(r.dest, ui.lang, 17.sp, color = pal.text, maxLines = 2, modifier = Modifier.padding(start = 24.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CompanyTag(r.co)
                         Text("at " + d.stop.name.of(ui.lang), color = pal.subtext, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -323,13 +324,14 @@ private fun StopLineRow(
             Column(Modifier.weight(1f).padding(vertical = if (state == StopState.Mine) 14.dp else 10.dp).alpha(if (passed) 0.45f else 1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        s.name.of(lang), color = if (state == StopState.Mine) pal.accent else pal.text,
+                        s.name.main(lang), color = if (state == StopState.Mine) pal.accent else pal.text,
                         fontSize = if (state == StopState.Mine) 17.sp else 15.sp,
                         fontWeight = if (state == StopState.Mine) FontWeight.Bold else FontWeight.Normal,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                     )
                     if (favourite) Icon(Icons.Filled.Star, "Favourite stop", tint = pal.warning, modifier = Modifier.padding(start = 6.dp).size(16.dp))
                 }
+                SecondName(s.name, lang, 14.sp, color = if (state == StopState.Mine) pal.accent else pal.subtext)
                 if (state == StopState.Mine) {
                     Text(
                         "YOUR STOP", color = pal.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,

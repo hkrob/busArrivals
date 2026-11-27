@@ -21,7 +21,7 @@ When's the next bus? Hong Kong's bus stops on a map, and live arrival times for 
 - **Widget**: favourite buses with their next clock times, soonest first. Refreshes every 15 minutes while on the home screen, on its refresh button, and whenever the app has just fetched favourites; tap a bus to open its page.
 - **Routes**: every KMB/LWB and Citybus route, searched by route number and filtered by company. Pick one to see its stops in order ("Other direction" flips it); tap a stop for that bus's page there, touch and hold to add the stop to favourites. The route list comes from the operators' route feeds and is kept for a day.
 - **Favourites**: saved buses and stops with their next times. Tap a bus for its bus page, a stop for its arrivals; touch and hold to remove.
-- **About**: updates (including automatic updates), stop-name language (English / 繁體中文), theme, data credits, what's new.
+- **About**: updates (including automatic updates), stop-name language (English, 繁體中文, or both with the Chinese under the English), theme, data credits, what's new.
 
 ## Data
 

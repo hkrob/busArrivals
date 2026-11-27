@@ -110,9 +110,10 @@ private fun FavStopRow(s: FavStop, arrivals: StopArrivals?, lang: Lang, now: Ins
             .padding(horizontal = 24.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(s.name.of(lang), color = pal.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(s.name.main(lang), color = pal.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             CompanyTag(s.co)
         }
+        SecondName(s.name, lang, 15.sp, color = pal.text)
         Spacer(Modifier.height(4.dp))
         val line = when {
             soonest.isNotEmpty() -> soonest.joinToString("   ") { "${it.route} · ${Arrivals.label(it.next!!, now)}" }

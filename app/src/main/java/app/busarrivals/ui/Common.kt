@@ -35,7 +35,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import app.busarrivals.data.Lang
+import app.busarrivals.data.Names
 import app.busarrivals.Tab
 import app.busarrivals.data.Company
 import app.busarrivals.ui.theme.Pal
@@ -87,6 +90,11 @@ fun IconBtn(icon: ImageVector, desc: String, onClick: () -> Unit, tint: Color) {
     Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = desc, tint = tint)
     }
+}
+
+@Composable
+fun SecondName(n: Names, lang: Lang, fontSize: TextUnit, color: Color = Pal.current.subtext, maxLines: Int = 1, modifier: Modifier = Modifier) {
+    n.extra(lang)?.let { Text(it, color = color, fontSize = fontSize, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier) }
 }
 
 @Composable

@@ -118,9 +118,10 @@ private fun NearbyRow(s: Stop, metres: Double, favourite: Boolean, lang: Lang, o
         Box(Modifier.size(10.dp).clip(CircleShape).background(companyColor(s.co)))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(s.name.of(lang), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(s.name.main(lang), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (favourite) Icon(Icons.Filled.Star, null, tint = pal.warning, modifier = Modifier.padding(start = 6.dp).size(16.dp))
             }
+            SecondName(s.name, lang, 15.sp, color = pal.text)
             Spacer(Modifier.height(2.dp))
             Text(s.co.label, color = pal.subtext, fontSize = 13.sp)
         }

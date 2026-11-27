@@ -8,7 +8,8 @@ internal val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
 enum class ThemeMode(val label: String) { System("Auto"), Light("Light"), Dark("Dark"), Amoled("AMOLED") }
 
-enum class Lang(val label: String) { En("English"), Tc("繁體中文") }
+/** How stop names and destinations are shown. [Both] puts the Chinese under the English. */
+enum class Lang(val label: String) { En("English"), Tc("繁體中文"), Both("Both 兩者") }
 
 /** The operators whose ETA feeds the app reads. KMB's feed also carries Long Win (LWB) routes. */
 enum class Company(val label: String, val short: String) {
@@ -19,7 +20,16 @@ enum class Company(val label: String, val short: String) {
 /** Text the government feeds give in both languages. */
 @Serializable
 data class Names(val en: String, val tc: String) {
-    fun of(lang: Lang) = if (lang == Lang.Tc) tc.ifBlank { en } else en.ifBlank { tc }
+    /** The text on one line: with [Lang.Both], English then Chinese. */
+    fun of(lang: Lang) = when (lang) {
+        Lang.Tc -> tc.ifBlank { en }
+        Lang.En -> en.ifBlank { tc }
+        Lang.Both -> extra(lang)?.let { "${en.ifBlank { tc }} $it" } ?: en.ifBlank { tc }
+    }
+    /** The main line where there is room for two: English with [Lang.Both]. */
+    fun main(lang: Lang) = if (lang == Lang.Both) en.ifBlank { tc } else of(lang)
+    /** The second line with [Lang.Both]: the Chinese, when there is one and it differs. */
+    fun extra(lang: Lang) = tc.takeIf { lang == Lang.Both && en.isNotBlank() && it.isNotBlank() && it != en }
 }
 
 @Serializable

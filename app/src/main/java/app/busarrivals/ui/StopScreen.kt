@@ -84,10 +84,10 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
         item(key = "#stop") {
             Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
-                    Text(
-                        stop.name.of(ui.lang), color = pal.text, fontSize = 28.sp, fontWeight = FontWeight.Light, lineHeight = 34.sp,
-                        modifier = Modifier.weight(1f).padding(top = 4.dp),
-                    )
+                    Column(Modifier.weight(1f).padding(top = 4.dp)) {
+                        Text(stop.name.main(ui.lang), color = pal.text, fontSize = 28.sp, fontWeight = FontWeight.Light, lineHeight = 34.sp)
+                        SecondName(stop.name, ui.lang, 20.sp, color = pal.text, maxLines = 2)
+                    }
                     IconBtn(
                         if (ui.isFavourite) Icons.Filled.Star else Icons.Outlined.StarOutline,
                         if (ui.isFavourite) "Remove stop from favourites" else "Add stop to favourites",
@@ -155,9 +155,10 @@ fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, o
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("→ " + r.dest.of(lang), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text("→ " + r.dest.main(lang), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (favourite) Icon(Icons.Filled.Star, null, tint = pal.warning, modifier = Modifier.padding(start = 6.dp).size(16.dp))
             }
+            SecondName(r.dest, lang, 14.sp, color = pal.text, modifier = Modifier.padding(start = 18.dp))
             val sub = listOfNotNull(subtitle, detail.takeIf { it.isNotBlank() }).joinToString(" · ")
             if (sub.isNotBlank()) Text(sub, color = pal.subtext, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
