@@ -1,10 +1,10 @@
 # Bus Arrivals changelog
 
-Newest first. Each "## 1.2.0
-- Tap a bus to open its own page: the next three arrivals at your stop, then the whole route. Stops the bus has already passed are greyed out and folded away, the bus is shown where it is now, and stops still to come have their times (for Citybus, up to a few stops after yours). Works from the Bus stop tab and from Favourites.
-
-## version" section is used for that version's GitHub release notes
+Newest first. Each "## version" section is used for that version's GitHub release notes
 and for "What's new" on the app's About tab, so write it for people, not for developers.
+
+## 1.2.0
+- Tap a bus to open its own page: the next three arrivals at your stop, then the whole route. Stops the bus has already passed are greyed out and folded away, the bus is shown where it is now, and stops still to come have their times (for Citybus, up to a few stops after yours). Works from the Bus stop tab and from Favourites.
 
 ## 1.1.0
 - Faster first start: the full list of bus stops now comes as one small daily download, so Citybus stops appear straight away instead of after about a minute. If that download isn't available, the app builds the list itself as before.
