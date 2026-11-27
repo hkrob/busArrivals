@@ -29,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Icon
@@ -62,7 +64,15 @@ import java.time.format.DateTimeFormatter
 /** Passed stops shown above the bus before the rest fold away. */
 const val KEEP_PASSED = 2
 
-data class BusUi(val detail: BusDetail, val lang: Lang, val now: Instant, val favourite: Boolean, val favStopKeys: Set<String> = emptySet())
+data class BusUi(
+    val detail: BusDetail,
+    val lang: Lang,
+    val now: Instant,
+    val favourite: Boolean,
+    val favStopKeys: Set<String> = emptySet(),
+    /** The arrival alert on this bus, if one is set. */
+    val alert: app.busarrivals.alert.AlertRequest? = null,
+)
 
 interface BusActions {
     fun back()
@@ -70,6 +80,9 @@ interface BusActions {
     fun toggleFavourite()
     /** Touch and hold a stop on the route: add it to (or remove it from) favourite stops. */
     fun toggleStop(s: RouteStop)
+    /** Alert when the bus is [minutes] away. */
+    fun setAlert(minutes: Int)
+    fun cancelAlert()
 }
 
 private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
@@ -104,6 +117,7 @@ fun BusContent(ui: BusUi, actions: BusActions) {
                     color = if (d.error != null) pal.negative else pal.subtext, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 )
                 IconBtn(Icons.Outlined.Refresh, "Refresh", actions::refresh, pal.keyText)
+                AlertButton(ui, actions)
                 IconBtn(
                     if (ui.favourite) Icons.Filled.Star else Icons.Outlined.StarOutline,
                     if (ui.favourite) "Remove bus from favourites" else "Add bus to favourites",
@@ -128,6 +142,23 @@ fun BusContent(ui: BusUi, actions: BusActions) {
             }
         }
         item(key = "#next") { NextArrivals(ui) }
+        ui.alert?.let { a ->
+            item(key = "#alert") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(12.dp))
+                        .background(pal.accent.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.NotificationsActive, null, tint = pal.accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "Alert at ${a.minutes} min before the ${clockOf(Instant.ofEpochMilli(a.target))} bus. Works with the app closed.",
+                        color = pal.text, fontSize = 13.sp, modifier = Modifier.weight(1f),
+                    )
+                    Text("Cancel", color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = actions::cancelAlert).padding(start = 10.dp))
+                }
+            }
+        }
         item(key = "#routeHeader") {
             Header("Route")
             val summary = when {
@@ -161,6 +192,31 @@ fun BusContent(ui: BusUi, actions: BusActions) {
             }
             item(key = "#hint") {
                 Text("Touch and hold a stop to add it to favourites.", color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlertButton(ui: BusUi, actions: BusActions) {
+    val pal = Pal.current
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    Box {
+        IconBtn(
+            if (ui.alert != null) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
+            if (ui.alert != null) "Arrival alert set" else "Set an arrival alert",
+            { open = true }, if (ui.alert != null) pal.accent else pal.keyText,
+        )
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text("Alert me when it's…", color = pal.subtext, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            app.busarrivals.alert.AlertService.CHOICES.forEach { m ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("$m min away", fontWeight = if (ui.alert?.minutes == m) FontWeight.Bold else FontWeight.Normal) },
+                    onClick = { open = false; actions.setAlert(m) },
+                )
+            }
+            if (ui.alert != null) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Cancel alert", color = pal.negative) }, onClick = { open = false; actions.cancelAlert() })
             }
         }
     }

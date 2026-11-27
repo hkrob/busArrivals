@@ -95,6 +95,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Set once the permission launcher exists (inside setContent). */
+    private var setAlertAction: (Int) -> Unit = {}
+
     private fun openRequestedUpdate(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_UPDATE, false) != true) return
         intent.removeExtra(EXTRA_UPDATE)
@@ -110,6 +113,11 @@ class MainActivity : ComponentActivity() {
         when (uri.host) {
             "bus" -> uri.lastPathSegment?.let { vm.openFavouriteBus(it) }
             "favourites" -> vm.selectTab(Tab.Favourites)
+            "alert" -> {
+                val stop = uri.getQueryParameter("stop") ?: return
+                val route = uri.getQueryParameter("route") ?: return
+                vm.openAlertBus(stop, route, uri.getQueryParameter("dir") ?: "O", uri.getQueryParameter("st")?.toIntOrNull() ?: 1)
+            }
         }
     }
 
@@ -169,6 +177,16 @@ class MainActivity : ComponentActivity() {
                 if (granted.values.any { it }) fetchLocation(recentre = true)
                 else if (recentreAfterGrant[0]) Toast.makeText(this, "Without location, the map starts in Central", Toast.LENGTH_SHORT).show()
             }
+            // Alerts need notifications: asked for when the bell is first used, then the alert is set.
+            val pendingAlert = remember { intArrayOf(0) }
+            val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+                if (ok) vm.setAlert(pendingAlert[0])
+                else Toast.makeText(this, "Allow notifications to get arrival alerts", Toast.LENGTH_LONG).show()
+            }
+            setAlertAction = { minutes ->
+                if (app.busarrivals.alert.AlertService.canPost(this)) vm.setAlert(minutes)
+                else { pendingAlert[0] = minutes; notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            }
             val askLocation = {
                 locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             }
@@ -203,6 +221,7 @@ class MainActivity : ComponentActivity() {
                         if (openBus != null) {
                             val favRoutes by vm.favRoutes.collectAsState()
                             val favStopsNow by vm.favStops.collectAsState()
+                            val alertNow by vm.alert.collectAsState()
                             val allStops by vm.stops.collectAsState()
                             // Every id of each favourite stop: the route list names stops by whichever id the route uses.
                             val favStopKeys = remember(favStopsNow, allStops) {
@@ -211,12 +230,17 @@ class MainActivity : ComponentActivity() {
                             val settings by vm.settings.collectAsState()
                             val now by vm.now.collectAsState()
                             app.busarrivals.ui.BusContent(
-                                app.busarrivals.ui.BusUi(openBus, settings.lang, now, favRoutes.any { it.key == openBus.row.favKey(openBus.stop.key) }, favStopKeys),
+                                app.busarrivals.ui.BusUi(
+                                    openBus, settings.lang, now, favRoutes.any { it.key == openBus.row.favKey(openBus.stop.key) }, favStopKeys,
+                                    alert = alertNow?.takeIf { it.sameBus(vm.findStop(openBus.stop.key)?.key ?: openBus.stop.key, openBus.row.co, openBus.row.route, openBus.row.dir, openBus.row.serviceType) },
+                                ),
                                 object : app.busarrivals.ui.BusActions {
                                     override fun back() = vm.closeBus()
                                     override fun refresh() { vm.refresh() }
                                     override fun toggleFavourite() { vm.toggleFavRoute(openBus.stop, openBus.row) }
                                     override fun toggleStop(s: app.busarrivals.data.RouteStop) { vm.toggleFavStop(openBus.row.co, s.id) }
+                                    override fun setAlert(minutes: Int) = setAlertAction(minutes)
+                                    override fun cancelAlert() = vm.cancelAlert()
                                 },
                             )
                         } else {

@@ -92,6 +92,7 @@ class StopRepository(
 
     /** Just what's saved on the phone, no network: enough for the widget and alerts to know every stop's ids. */
     suspend fun loadCached() {
+        if (byKey.isNotEmpty()) return
         loadLock.withLock {
             withContext(Dispatchers.IO) {
                 if (kmb.isEmpty()) runCatching { json.decodeFromString(KmbCache.serializer(), kmbFile.readText()) }.getOrNull()?.let { kmb = it.stops }

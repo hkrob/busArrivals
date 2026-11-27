@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onRoot
@@ -280,6 +281,8 @@ class ScreensTest {
                             override fun refresh() {}
                             override fun toggleFavourite() { log += "fav" }
                             override fun toggleStop(s: app.busarrivals.data.RouteStop) { log += "stop ${s.id}" }
+                            override fun setAlert(minutes: Int) { log += "alert $minutes" }
+                            override fun cancelAlert() { log += "cancel" }
                         },
                     )
                 }
@@ -295,7 +298,10 @@ class ScreensTest {
         rule.onNodeWithText("Chuk Yuen Estate Bus Terminus").assertExists()
         // Touch and hold a stop on the route to favourite it.
         rule.onNodeWithText("Kowloon City Plaza").performTouchInput { longClick() }
-        assertEquals(listOf("stop K6"), log)
+        // The bell offers the alert times.
+        rule.onNodeWithContentDescription("Set an arrival alert").performClick()
+        rule.onNodeWithText("5 min away").performClick()
+        assertEquals(listOf("stop K6", "alert 5"), log)
     }
 
     @Test fun routesTabSearchesByNumberAndCompanyThenListsStops() {

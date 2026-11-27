@@ -15,6 +15,8 @@ class EtaRepository(private val http: Net, private val stops: StopRepository) {
      * caller can say "couldn't refresh" and keep the last good times.
      */
     suspend fun arrivals(stop: Stop): List<Eta> {
+        // A merged stop's other ids come from the stop list: on a cold start, wait for the saved copy (no network).
+        stops.loadCached()
         val s = stops.resolve(stop)
         return when (s.co) {
             Company.KMB -> calls(s.ids.map { id -> { Feeds.parseKmbEta(http.get(Feeds.kmbStopEta(id))) } })
@@ -24,6 +26,7 @@ class EtaRepository(private val http: Net, private val stops: StopRepository) {
 
     /** Times for one route at one stop: what a favourite bus, the bus page and an arrival alert need. */
     suspend fun arrivals(stop: Stop, route: String): List<Eta> {
+        stops.loadCached()
         val s = stops.resolve(stop)
         return when (s.co) {
             Company.KMB -> calls(s.ids.map { id -> { Feeds.parseKmbEta(http.get(Feeds.kmbStopEta(id))) } }).filter { it.route == route }

@@ -32,6 +32,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import app.busarrivals.widget.WidgetData
+import app.busarrivals.alert.AlertService
+import app.busarrivals.alert.AlertLogic
+import app.busarrivals.alert.AlertRequest
 import app.busarrivals.widget.FavouritesWidget
 import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -192,8 +195,10 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         viewModelScope.launch { c.settings.stop.first()?.let { if (_stop.value == null) _stop.value = it } }
         viewModelScope.launch { if (System.currentTimeMillis() - c.settings.lastUpdateCheck() > 3 * 3_600_000L) autoCheck() }
         viewModelScope.launch {
-            kotlinx.coroutines.flow.combine(c.settings.favStops, c.settings.favRoutes) { a, b -> a.size to b.size }
-                .drop(1)
+            // Includes the first load from storage: opening straight onto Favourites (from the widget) polls before
+            // the saved favourites have arrived, and would otherwise show "Loading" until the next 30 s poll.
+            kotlinx.coroutines.flow.combine(c.settings.favStops, c.settings.favRoutes) { a, b -> a.map { it.key } to b.map { it.key } }
+                .distinctUntilChanged()
                 .collect { if (_tab.value == Tab.Favourites) refreshFavourites() }
         }
         viewModelScope.launch {
@@ -347,7 +352,10 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
 
     private suspend fun refreshFavourites() {
         // A favourite bus needs its stop's times too, so fetch each stop once.
-        val wanted = (favStops.value.map { it } + favRoutes.value.map { it.stop }).distinctBy { it.key }
+        // From storage, not the StateFlows: on a cold start those can still be empty when the first poll runs.
+        val stopsNow = c.settings.favStops.first()
+        val routesNow = c.settings.favRoutes.first()
+        val wanted = (stopsNow + routesNow.map { it.stop }).distinctBy { it.key }
         _favArrivals.update { m -> m.filterKeys { k -> wanted.any { it.key == k } }.mapValues { it.value.copy(loading = true) } }
         kotlinx.coroutines.coroutineScope {
             wanted.forEach { f ->
@@ -358,7 +366,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
             }
         }
         // The widget shows the same buses: give it these times rather than have it fetch them again.
-        WidgetData.handOver(getApplication(), favRoutes.value, _favArrivals.value, settings.value.lang)
+        WidgetData.handOver(getApplication(), routesNow, _favArrivals.value, settings.value.lang)
     }
 
     fun setSort(s: ArrivalSort) = viewModelScope.launch { c.settings.setSort(s) }
@@ -386,6 +394,39 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         val f = c.settings.favRoutes.first().firstOrNull { it.key == key } ?: return@launch selectTab(Tab.Favourites)
         selectTab(Tab.Favourites)
         openBus(c.stops.resolve(f.stop.toStop()), RouteArrivals(f.co, f.route, f.dir, f.serviceType, f.dest, emptyList(), Names("", "")))
+    }
+
+    /** The arrival alert being watched, if any (one at a time). */
+    val alert: kotlinx.coroutines.flow.StateFlow<AlertRequest?> = AlertService.active
+
+    /** Alert when the open bus is [minutes] away. Watches the first bus that's still further away than that. */
+    fun setAlert(minutes: Int) {
+        val d = _bus.value ?: return
+        val now = Instant.now()
+        val target = AlertLogic.pickTarget(d.row.times, now, minutes)
+        if (target == null) {
+            _message.value = if (d.row.times.isEmpty()) "No times for this bus yet, so there's nothing to watch"
+            else "Every listed bus is already within $minutes min"
+            return
+        }
+        AlertService.start(
+            getApplication(),
+            AlertRequest(c.stops.resolve(d.stop), d.row.co, d.row.route, d.row.dir, d.row.serviceType, d.row.dest, minutes, target.toEpochMilli()),
+        )
+        _message.value = "We'll alert you when the ${AlertService.clock(target)} bus is $minutes min away"
+    }
+
+    fun cancelAlert() {
+        AlertService.cancel(getApplication())
+        _message.value = "Alert cancelled"
+    }
+
+    /** Opens a bus page from an alert notification. */
+    fun openAlertBus(stopKey: String, route: String, dir: String, serviceType: Int) = viewModelScope.launch {
+        c.stops.loadCached()
+        val s = c.stops.find(stopKey) ?: return@launch
+        if (_bus.value == null) selectTab(Tab.Stop)
+        openBus(s, RouteArrivals(s.co, route, dir, serviceType, Names("", ""), emptyList(), Names("", "")))
     }
 
     fun messageShown() { _message.value = null }
