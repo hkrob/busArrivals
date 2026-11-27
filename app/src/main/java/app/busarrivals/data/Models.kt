@@ -29,9 +29,13 @@ data class Stop(
     val name: Names,
     val lat: Double,
     val lon: Double,
+    /** Other ids for the same spot: the operator lists some stands more than once (see [StopMerge]). */
+    val alt: List<String> = emptyList(),
 ) {
     /** Unique across operators: KMB and Citybus number their stops independently. */
     val key get() = "${co.name}:$id"
+    /** Every id this stop answers to; arrivals are fetched for all of them. */
+    val ids get() = listOf(id) + alt
 }
 
 /**

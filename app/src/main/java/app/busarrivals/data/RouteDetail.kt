@@ -58,9 +58,13 @@ object RouteTrack {
         return p to at
     }
 
-    fun build(ids: List<String>, names: (String) -> Names, times: Map<Int, List<Instant>>, mineId: String, now: Instant): RouteLine {
+    fun build(ids: List<String>, names: (String) -> Names, times: Map<Int, List<Instant>>, mineId: String, now: Instant): RouteLine =
+        build(ids, names, times, setOf(mineId), now)
+
+    /** [mineIds]: every id of your stop (a merged stop has several; the route lists just one of them). */
+    fun build(ids: List<String>, names: (String) -> Names, times: Map<Int, List<Instant>>, mineIds: Set<String>, now: Instant): RouteLine {
         val stops = ids.mapIndexed { i, id -> times[i + 1].orEmpty().sorted().let { t -> RouteStop(i + 1, id, names(id), t.firstOrNull(), t) } }
-        val mine = ids.indexOf(mineId).coerceAtLeast(0)
+        val mine = ids.indexOfFirst { it in mineIds }.coerceAtLeast(0)
         val (before, at) = locate(stops, mine, now)
         return RouteLine(stops, mine, before, at)
     }
@@ -87,19 +91,20 @@ class RouteRepository(private val http: Net, private val stops: StopRepository) 
 
     private fun names(co: Company): (String) -> Names = { id -> stops.find("${co.name}:$id")?.name ?: Names(id, id) }
 
-    suspend fun line(co: Company, route: String, dir: String, serviceType: Int, stopId: String): RouteLine {
+    suspend fun line(co: Company, route: String, dir: String, serviceType: Int, stop: Stop): RouteLine {
+        val mineIds = stops.resolve(stop).ids.toSet()
         val inbound = dir == "I"
         val now = Instant.now()
         return when (co) {
             Company.KMB -> coroutineScope {
                 val ids = async { Feeds.parseKmbRouteStops(http.get(Feeds.kmbRouteStops(route, inbound, serviceType))) }
                 val etas = async { Feeds.parseKmbRouteEta(http.get(Feeds.kmbRouteEta(route, serviceType))).filter { it.dir == dir } }
-                RouteTrack.build(ids.await(), names(co), upcoming(etas.await(), now), stopId, now)
+                RouteTrack.build(ids.await(), names(co), upcoming(etas.await(), now), mineIds, now)
             }
             Company.CTB -> {
                 val ids = Feeds.parseCtbRouteStops(http.get(Feeds.ctbRouteStops(route, inbound)))
                 // Citybus has no route-wide ETA: ask each stop up to yours (enough to place the bus), plus a few after.
-                val mine = ids.indexOf(stopId).coerceAtLeast(0)
+                val mine = ids.indexOfFirst { it in mineIds }.coerceAtLeast(0)
                 val wanted = ids.withIndex().filter { it.index <= mine + 3 }.takeLast(MAX_CTB_CALLS)
                 val gate = Semaphore(6)
                 val next = coroutineScope {
@@ -113,7 +118,7 @@ class RouteRepository(private val http: Net, private val stops: StopRepository) 
                         }
                     }.awaitAll().filterNotNull().toMap()
                 }
-                RouteTrack.build(ids, names(co), next, stopId, now)
+                RouteTrack.build(ids, names(co), next, mineIds, now)
             }
         }
     }
@@ -167,8 +172,8 @@ class RouteCatalog(private val http: Net, private val stops: StopRepository, pri
             Company.KMB -> Feeds.parseKmbRouteStops(http.get(Feeds.kmbRouteStops(r.route, r.dir == "I", r.serviceType)))
             Company.CTB -> Feeds.parseCtbRouteStops(http.get(Feeds.ctbRouteStops(r.route, r.dir == "I")))
         }.also { if (it.isNotEmpty()) stopCache[r.key] = it }
-        val byKey = stops.stops.value.associateBy { it.key }
-        return ids.mapNotNull { byKey["${r.co.name}:$it"] }
+        // find() knows merged-away ids too; a stop listed twice in a row under two of its ids shows once.
+        return ids.mapNotNull { stops.find("${r.co.name}:$it") }.fold(mutableListOf<Stop>()) { acc, s -> if (acc.lastOrNull()?.key != s.key) acc += s; acc }
     }
 
     companion object {

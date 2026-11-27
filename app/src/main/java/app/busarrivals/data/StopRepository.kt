@@ -68,10 +68,18 @@ class StopRepository(
 
     fun ctbRoutesAt(stopId: String): List<String> = ctb?.routes?.get(stopId).orEmpty()
 
-    fun find(key: String): Stop? = _stops.value.firstOrNull { it.key == key }
+    @Volatile private var byKey: Map<String, Stop> = emptyMap()
+
+    /** The stop for "CO:id", including ids that were merged into another stop (see [StopMerge]). */
+    fun find(key: String): Stop? = byKey[key]
+
+    /** [s] as the app now knows it (merged, with all its ids), or [s] itself if it isn't in the list yet. */
+    fun resolve(s: Stop): Stop = find(s.key) ?: s
 
     private fun publish() {
-        _stops.value = kmb + ctb?.stops.orEmpty()
+        val all = StopMerge.merge(kmb + ctb?.stops.orEmpty())
+        byKey = StopMerge.index(all)
+        _stops.value = all
     }
 
     /** Loads what's cached straight away, then refreshes whatever is stale. Safe to call repeatedly. */

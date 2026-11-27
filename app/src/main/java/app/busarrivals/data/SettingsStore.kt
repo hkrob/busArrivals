@@ -86,6 +86,17 @@ class SettingsStore(private val context: Context) {
         return added
     }
 
+    /** Re-saves favourites (and the open stop) whose stop was merged into another; see [StopMerge.migrate]. */
+    suspend fun migrateStops(find: (String) -> Stop?) = context.dataStore.edit { p ->
+        StopMerge.migrate(favStopsOf(p[K.favStops]), favRoutesOf(p[K.favRoutes]), find)?.let { (st, ro) ->
+            p[K.favStops] = json.encodeToString(stopsSer, st)
+            p[K.favRoutes] = json.encodeToString(routesSer, ro)
+        }
+        p[K.stop]?.let { raw -> runCatching { json.decodeFromString(Stop.serializer(), raw) }.getOrNull() }?.let { open ->
+            find(open.key)?.takeIf { it.key != open.key || it.alt != open.alt }?.let { p[K.stop] = json.encodeToString(Stop.serializer(), it) }
+        }
+    }
+
     suspend fun lastUpdateCheck(): Long = context.dataStore.data.first()[K.lastUpdateCheck] ?: 0L
     suspend fun setLastUpdateCheck(v: Long) = context.dataStore.edit { it[K.lastUpdateCheck] = v }
     suspend fun lastNotifiedVersion(): String? = context.dataStore.data.first()[K.lastNotified]

@@ -141,7 +141,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         val result = try {
             kotlinx.coroutines.coroutineScope {
                 val times = async { c.etas.arrivals(d.stop, d.row.route) }
-                val line = async { runCatching { c.routes.line(d.row.co, d.row.route, d.row.dir, d.row.serviceType, d.stop.id) }.getOrNull() }
+                val line = async { runCatching { c.routes.line(d.row.co, d.row.route, d.row.dir, d.row.serviceType, d.stop) }.getOrNull() }
                 val now = Instant.now()
                 _now.value = now
                 val row = Arrivals.group(times.await(), now).firstOrNull { it.co == d.row.co && it.route == d.row.route && it.dir == d.row.dir && it.serviceType == d.row.serviceType }
@@ -160,6 +160,16 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
 
     private var foreground = false
     private var poll: Job? = null
+
+    init {
+        // When the stop list arrives (or changes), move favourites saved under a merged-away id onto the merged stop.
+        viewModelScope.launch {
+            c.stops.stops.collect { list ->
+                if (list.isNotEmpty()) c.settings.migrateStops(c.stops::find)
+                _stop.value?.let { open -> c.stops.find(open.key)?.let { if (it != open) _stop.value = it } }
+            }
+        }
+    }
 
     init {
         c.stops.start()
@@ -349,6 +359,9 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         c.settings.toggleFavRoute(f)
         _message.value = "Removed route ${f.route} from favourites"
     }
+
+    /** The stop for "CO:id", including merged-away ids. */
+    fun findStop(key: String): Stop? = c.stops.find(key)
 
     fun messageShown() { _message.value = null }
 

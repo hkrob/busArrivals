@@ -190,7 +190,11 @@ class MainActivity : ComponentActivity() {
                         if (openBus != null) {
                             val favRoutes by vm.favRoutes.collectAsState()
                             val favStopsNow by vm.favStops.collectAsState()
-                            val favStopKeys = remember(favStopsNow) { favStopsNow.map { it.key }.toSet() }
+                            val allStops by vm.stops.collectAsState()
+                            // Every id of each favourite stop: the route list names stops by whichever id the route uses.
+                            val favStopKeys = remember(favStopsNow, allStops) {
+                                favStopsNow.flatMap { f -> (vm.findStop(f.key)?.ids ?: listOf(f.id)).map { "${f.co.name}:$it" } }.toSet()
+                            }
                             val settings by vm.settings.collectAsState()
                             val now by vm.now.collectAsState()
                             app.busarrivals.ui.BusContent(
