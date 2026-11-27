@@ -118,4 +118,24 @@ class StopRepositoryTest {
             assertTrue(net.calls.any { it.startsWith(Feeds.CTB) })
         }
     }
+
+    @Test fun startingAgainInTheSameProcessRefreshesOnlyOnceADayHasPassed() {
+        val t0 = System.currentTimeMillis()
+        var clock = t0
+        val net = FakeNet(citybus() + (app.busarrivals.data.StopSnapshot.URL to snapshot(t0 - 3600_000)))
+        val repo = StopRepository(tmp.root, net, CoroutineScope(Dispatchers.Default)) { clock }
+        repo.start()
+        waitFor(repo) { net.calls.size == 1 && repo.stops.value.size == 1800 }
+        Thread.sleep(200)
+        // Back on screen an hour later: still fresh, no download.
+        clock = t0 + 3600_000
+        repo.start()
+        Thread.sleep(300)
+        assertEquals(1, net.calls.size)
+        // Back on screen the next day, same process: the daily list again.
+        clock = t0 + 25L * 3600_000
+        repo.start()
+        waitFor(repo) { net.calls.size == 2 }
+        assertEquals(listOf(app.busarrivals.data.StopSnapshot.URL, app.busarrivals.data.StopSnapshot.URL), net.calls.toList())
+    }
 }

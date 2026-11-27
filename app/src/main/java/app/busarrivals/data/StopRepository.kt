@@ -82,11 +82,22 @@ class StopRepository(
         _stops.value = all
     }
 
-    /** Loads what's cached straight away, then refreshes whatever is stale. Safe to call repeatedly. */
+    private val starting = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Loads what's cached straight away, then refreshes whatever is stale. Called at launch and each time the app
+     * comes back on screen, so a process kept alive for days still picks up the daily list. Safe to call
+     * repeatedly: a call while one is running is skipped, and fresh data costs no download.
+     */
     fun start() {
+        if (!starting.compareAndSet(false, true)) return
         scope.launch {
-            loadCached()
-            refresh()
+            try {
+                loadCached()
+                refresh()
+            } finally {
+                starting.set(false)
+            }
         }
     }
 

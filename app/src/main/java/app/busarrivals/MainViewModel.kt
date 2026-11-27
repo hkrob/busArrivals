@@ -285,6 +285,8 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     }
 
     fun setForeground(v: Boolean) {
+        // Back on screen: pick up the daily stop list if this process has outlived the last one.
+        if (v && !foreground) c.stops.start()
         foreground = v
         restartPolling()
     }
