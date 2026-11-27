@@ -68,3 +68,18 @@ class FeedsTest {
         assertNull(Feeds.parseCtbStop("""{"data":{}}"""))
     }
 }
+
+class SnapshotFormatTest {
+    /** A trimmed copy of a real tools/build_stops.py output: the script and the app agree on the format. */
+    @org.junit.Test fun theBuildScriptsOutputParses() {
+        val bytes = requireNotNull(javaClass.classLoader!!.getResourceAsStream("feeds/snapshot_trimmed.json.gz")).readBytes()
+        val built = Regex("\"builtAt\":(\\d+)").find(String(java.util.zip.GZIPInputStream(bytes.inputStream()).readBytes()))!!.groupValues[1].toLong()
+        val snap = app.busarrivals.data.StopSnapshot.parse(bytes, now = built + 3600_000)
+        org.junit.Assert.assertNotNull(snap)
+        org.junit.Assert.assertEquals(1100, snap!!.kmb.size)
+        org.junit.Assert.assertEquals(550, snap.ctb.stops.size)
+        org.junit.Assert.assertTrue(snap.ctb.routes.values.all { it.isNotEmpty() })
+        // Too old to trust once the daily job has been failing for days.
+        org.junit.Assert.assertNull(app.busarrivals.data.StopSnapshot.parse(bytes, now = built + 4L * 24 * 3600_000))
+    }
+}

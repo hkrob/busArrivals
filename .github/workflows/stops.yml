@@ -1,0 +1,64 @@
+name: Stop list
+
+# Builds the app's stop list (KMB/LWB + Citybus) from the government feeds once a day and uploads it to R2,
+# where the app downloads it as one file (https://hkbus.robcloud.org/stops-v1.json.gz) instead of making
+# ~3,300 Citybus requests itself. If this job stops working, the app notices the file is over 3 days old and
+# builds the list on the phone again, so nothing breaks; GitHub emails the owner about the failed run.
+#
+# Needs repository secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY (an R2 API token with
+# Object Read & Write on the "busarrivals" bucket only). Without them it still builds and checks the feeds.
+
+on:
+  schedule:
+    - cron: "30 20 * * *" # 04:30 Hong Kong time, before the morning rush
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["tools/build_stops.py", ".github/workflows/stops.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stops
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the stop list from DATA.GOV.HK
+        run: python3 tools/build_stops.py stops-v1.json.gz
+
+      - name: Upload to R2
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::notice::R2 secrets are not set yet; built and checked the list but did not upload it."
+            exit 0
+          fi
+          aws s3 cp stops-v1.json.gz s3://busarrivals/stops-v1.json.gz \
+            --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
+            --content-type application/gzip \
+            --cache-control "public, max-age=3600" \
+            --no-progress
+          echo "uploaded=true" >> "$GITHUB_ENV"
+
+      - name: Check what's served is this build
+        if: env.uploaded == 'true'
+        run: |
+          want=$(gzip -dc stops-v1.json.gz | python3 -c 'import json,sys; print(json.load(sys.stdin)["builtAt"])')
+          # Bypass the edge cache for the check; the app itself gets the cached copy (refreshed hourly).
+          for i in 1 2 3 4 5; do
+            got=$(curl -sf "https://hkbus.robcloud.org/stops-v1.json.gz?check=$want" | gzip -dc | python3 -c 'import json,sys; print(json.load(sys.stdin)["builtAt"])' || true)
+            [ "$got" = "$want" ] && { echo "Serving build $got"; exit 0; }
+            sleep 10
+          done
+          echo "::error::hkbus.robcloud.org serves builtAt=${got:-nothing}, expected $want"; exit 1

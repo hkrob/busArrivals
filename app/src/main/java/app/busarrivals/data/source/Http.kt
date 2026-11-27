@@ -19,6 +19,9 @@ class HttpStatusException(val code: Int, url: String) : IOException("HTTP $code 
 /** What the repositories need from the network: a GET that returns the body or throws. Faked in tests. */
 fun interface Net {
     suspend fun get(url: String): String
+
+    /** A binary body. Fakes get this for free from [get]; [Http] reads the bytes directly. */
+    suspend fun bytes(url: String): ByteArray = get(url).toByteArray(Charsets.ISO_8859_1)
 }
 
 class Http(
@@ -33,6 +36,14 @@ class Http(
         client.newCall(req).execute().use { r ->
             if (!r.isSuccessful) throw HttpStatusException(r.code, url)
             r.body?.string() ?: throw IOException("Empty body from $url")
+        }
+    }
+
+    override suspend fun bytes(url: String): ByteArray = withContext(NetworkDispatcher) {
+        val req = Request.Builder().url(url).header("User-Agent", "BusArrivals/1.0").build()
+        client.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw HttpStatusException(r.code, url)
+            r.body?.bytes() ?: throw IOException("Empty body from $url")
         }
     }
 }

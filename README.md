@@ -23,7 +23,8 @@ When's the next bus? Hong Kong's bus stops on a map, and live arrival times for 
 Everything comes from Hong Kong Government open data, straight from the phone, with no API keys:
 
 - KMB/LWB ETA: `https://data.etabus.gov.hk/v1/transport/kmb/` (all stops in one call, arrivals per stop in one call).
-- Citybus ETA: `https://rt.data.gov.hk/v2/transport/citybus/`. Citybus has no "all stops" list, so on first launch the app builds one from route → route-stop → stop (about 3,300 small requests, roughly 30–60 s in the background) and keeps it for a week. KMB stops work while it builds.
+- Citybus ETA: `https://rt.data.gov.hk/v2/transport/citybus/`. Citybus has no "all stops" list; it has to be built from route → route-stop → stop (about 3,300 small requests).
+- Stop list snapshot: so phones don't have to do that, [`tools/build_stops.py`](tools/build_stops.py) builds the whole stop list (KMB + Citybus) once a day in GitHub Actions ([`stops.yml`](.github/workflows/stops.yml)) and uploads it to Cloudflare R2, served at `https://hkbus.robcloud.org/stops-v1.json.gz` (~320 KB). The app downloads it once a day. If it can't, or the file is more than 3 days old, the app falls back to the feeds above and builds the Citybus list itself (30–60 s in the background, kept for a week).
 - Map tiles: Lands Department `https://mapapi.geodata.gov.hk/` base map plus an English or Chinese label layer.
 
 ## Updates

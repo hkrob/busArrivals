@@ -78,4 +78,44 @@ class StopRepositoryTest {
         repo.buildCtbIndex(force = true)
         assertTrue(repo.indexState.value is IndexState.Failed)
     }
+
+    private fun snapshot(builtAt: Long, kmbCount: Int = 1200, ctbCount: Int = 600): String {
+        fun st(co: String, i: Int) = """{"co":"$co","id":"$co$i","name":{"en":"S$i","tc":"站$i"},"lat":22.3,"lon":114.17}"""
+        val body = """{"version":1,"builtAt":$builtAt,"kmb":[${(1..kmbCount).joinToString(",") { st("KMB", it) }}],""" +
+            """"ctb":{"stops":[${(1..ctbCount).joinToString(",") { st("CTB", it) }}],"routes":{"CTB1":["1","2"]}}}"""
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.GZIPOutputStream(out).use { it.write(body.toByteArray()) }
+        return String(out.toByteArray(), Charsets.ISO_8859_1)
+    }
+
+    private fun waitFor(repo: StopRepository, what: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (!what() && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    }
+
+    @Test fun aFreshSnapshotReplacesTheWholeBuild() {
+        val now = System.currentTimeMillis()
+        val net = FakeNet(citybus() + (app.busarrivals.data.StopSnapshot.URL to snapshot(now - 3600_000)))
+        val repo = StopRepository(tmp.root, net, CoroutineScope(Dispatchers.Default))
+        repo.start()
+        waitFor(repo) { repo.stops.value.size == 1800 }
+        assertEquals(1800, repo.stops.value.size)
+        assertEquals(IndexState.Ready, repo.indexState.value)
+        assertEquals(listOf("1", "2"), repo.ctbRoutesAt("CTB1"))
+        // One download, and none of the per-route Citybus or KMB stop-list calls.
+        assertEquals(listOf(app.busarrivals.data.StopSnapshot.URL), net.calls.toList())
+    }
+
+    @Test fun aStaleOrBrokenSnapshotFallsBackToTheFeeds() {
+        val now = System.currentTimeMillis()
+        for (bad in listOf(snapshot(now - 5L * 24 * 3600_000), snapshot(now, kmbCount = 3), "not gzip")) {
+            val dir = tmp.newFolder()
+            val net = FakeNet(citybus() + (app.busarrivals.data.StopSnapshot.URL to bad))
+            val repo = StopRepository(dir, net, CoroutineScope(Dispatchers.Default))
+            repo.start()
+            waitFor(repo) { repo.indexState.value == IndexState.Ready && repo.stops.value.any { it.co == Company.CTB } }
+            assertEquals(listOf("A", "B", "C"), repo.stops.value.filter { it.co == Company.CTB }.map { it.id }.sorted())
+            assertTrue(net.calls.any { it.startsWith(Feeds.CTB) })
+        }
+    }
 }

@@ -87,9 +87,43 @@ class StopRepository(
                 }
                 publish()
             }
+            refresh()
+        }
+    }
+
+    /**
+     * Once a day: the prebuilt snapshot first (one download for everything). If it can't be had, fall back to the
+     * government feeds directly: KMB's stop list, and building the Citybus index on the phone.
+     */
+    private suspend fun refresh() {
+        val savedAt = runCatching { json.decodeFromString(KmbCache.serializer(), kmbFile.readText()).savedAt }.getOrNull()
+        val stale = kmb.isEmpty() || ctb == null || savedAt == null || now() - savedAt >= KMB_MAX_AGE
+        if (stale && applySnapshot()) return
+        coroutineScope {
             launch { refreshKmb(force = false) }
             launch { buildCtbIndex(force = false) }
         }
+    }
+
+    /** True when a fresh snapshot was downloaded and is now in use. */
+    suspend fun applySnapshot(): Boolean = buildLock.withLock {
+        val snap = try {
+            StopSnapshot.parse(http.bytes(StopSnapshot.URL), now())
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
+        } ?: return@withLock false
+        kmb = snap.kmb
+        val index = CtbIndex(snap.builtAt, snap.ctb.stops, snap.ctb.routes)
+        ctb = index
+        _kmbError.value = null
+        _index.value = IndexState.Ready
+        publish()
+        withContext(Dispatchers.IO) {
+            writeAtomically(kmbFile, json.encodeToString(KmbCache.serializer(), KmbCache(now(), snap.kmb)))
+            writeAtomically(ctbFile, json.encodeToString(CtbIndex.serializer(), index))
+        }
+        true
     }
 
     suspend fun refreshKmb(force: Boolean) {
