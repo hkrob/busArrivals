@@ -233,7 +233,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     val routeView: StateFlow<RouteView?> = _routeView.asStateFlow()
     private var routeJob: Job? = null
 
-    fun setRouteQuery(q: String) { _routeQuery.value = q.uppercase().filter { it.isLetterOrDigit() }.take(6) }
+    fun setRouteQuery(q: String) { _routeQuery.value = q.replace('\n', ' ').take(40) }
     fun setRouteCo(co: Company?) { _routeCo.value = co }
 
     fun loadRoutes(force: Boolean = false) {

@@ -3,6 +3,10 @@ package app.busarrivals
 import app.busarrivals.data.Company
 import app.busarrivals.data.Feeds
 import app.busarrivals.ui.filterRoutes
+import app.busarrivals.ui.filterStops
+import app.busarrivals.data.LatLon
+import app.busarrivals.data.Names
+import app.busarrivals.data.Stop
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,4 +47,22 @@ class RoutesTest {
         assertEquals(setOf("A21"), filterRoutes(all, "a2", Company.CTB).map { it.route }.toSet())
         assertTrue(filterRoutes(all, "A21", Company.KMB).isEmpty())
     }
+
+    @Test fun stopNamesMatchInEitherLanguageStartsFirstThenNearest() {
+        val stops = listOf(
+            Stop(Company.KMB, "far", Names("CANTON ROAD, PEKING ROAD", "廣東道"), 22.40, 114.17),
+            Stop(Company.KMB, "near", Names("PEKING ROAD", "北京道"), 22.30, 114.17),
+            Stop(Company.CTB, "farStart", Names("Peking Road", "北京道"), 22.35, 114.17),
+            Stop(Company.KMB, "other", Names("STAR FERRY", "尖沙咀碼頭"), 22.29, 114.17),
+        )
+        val here = LatLon(22.30, 114.17)
+        assertEquals(listOf("near", "farStart", "far"), filterStops(stops, "Peking  rd", null, here).map { it.id })
+        assertEquals(listOf("farStart"), filterStops(stops, "peking", Company.CTB, here).map { it.id })
+        assertEquals(listOf("near", "farStart"), filterStops(stops, "北京", null, here).map { it.id })
+        assertEquals(listOf("other"), filterStops(stops, "碼", null).map { it.id })
+        assertTrue(filterStops(stops, "p", null).isEmpty())
+        // A route number with spaces or punctuation isn't a route search.
+        assertTrue(filterRoutes(all, "peking road", null).isEmpty())
+    }
 }
+

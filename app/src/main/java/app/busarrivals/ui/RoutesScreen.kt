@@ -57,6 +57,8 @@ import app.busarrivals.RoutesState
 import app.busarrivals.data.Arrivals
 import app.busarrivals.data.Company
 import app.busarrivals.data.Lang
+import app.busarrivals.data.Geo
+import app.busarrivals.data.LatLon
 import app.busarrivals.data.RouteInfo
 import app.busarrivals.data.Stop
 import app.busarrivals.ui.theme.Pal
@@ -69,6 +71,10 @@ data class RoutesUi(
     /** The route opened from the list, or null for the search list. */
     val open: RouteView?,
     val favStopKeys: Set<String>,
+    /** Every stop, for matching the search against stop names. */
+    val stops: List<Stop> = emptyList(),
+    /** Where the user is, to show how far each matching stop is. */
+    val here: LatLon? = null,
 )
 
 interface RoutesActions {
@@ -78,13 +84,20 @@ interface RoutesActions {
     fun closeRoute()
     fun openBus(r: RouteInfo, s: Stop)
     fun toggleFavStop(s: Stop)
+    fun openStop(s: Stop)
     fun retry()
 }
 
 private val companyFilters = listOf(null, Company.KMB, Company.CTB)
 
 /** Routes matching the search: route number starting with [query], then by number, company, direction. */
-fun filterRoutes(all: List<RouteInfo>, query: String, co: Company?): List<RouteInfo> =
+fun filterRoutes(all: List<RouteInfo>, query: String, co: Company?): List<RouteInfo> {
+    val q = query.trim()
+    if (q.any { !it.isLetterOrDigit() } || q.length > 6) return emptyList()
+    return filterRouteList(all, q, co)
+}
+
+private fun filterRouteList(all: List<RouteInfo>, query: String, co: Company?): List<RouteInfo> =
     all.asSequence()
         .filter { co == null || it.co == co }
         .filter { query.isBlank() || it.route.startsWith(query, ignoreCase = true) }
@@ -96,6 +109,40 @@ fun filterRoutes(all: List<RouteInfo>, query: String, co: Company?): List<RouteI
         }
         .toList()
 
+/** At most this many stops are listed: past that, the search is too vague to scroll through. */
+const val MAX_STOP_RESULTS = 60
+
+/**
+ * Stops whose English or Chinese name contains [query] (case and spacing ignored), names starting with it
+ * first, then nearest to [here] if known. Needs two characters, or one Chinese character, to start.
+ */
+fun filterStops(stops: List<Stop>, query: String, co: Company?, here: LatLon? = null): List<Stop> {
+    val q = squash(query.split(' ').joinToString(" ") { ABBREVIATIONS[it.lowercase()] ?: it })
+    if (q.isEmpty() || (q.length < 2 && q.all { it.code < 0x2E80 })) return emptyList()
+    return stops.asSequence()
+        .filter { co == null || it.co == co }
+        .mapNotNull { s ->
+            val en = squash(s.name.en); val tc = squash(s.name.tc)
+            when {
+                en.startsWith(q) || tc.startsWith(q) -> s to 0
+                en.contains(q) || tc.contains(q) -> s to 1
+                else -> null
+            }
+        }
+        .sortedWith(compareBy<Pair<Stop, Int>> { it.second }.thenBy { p -> here?.let { Geo.metres(it, p.first) } ?: 0.0 }.thenBy { it.first.name.en })
+        .take(MAX_STOP_RESULTS)
+        .map { it.first }
+        .toList()
+}
+
+/** Short forms people type, as whole words, for what the operators spell out. */
+private val ABBREVIATIONS = mapOf(
+    "rd" to "road", "st" to "street", "stn" to "station", "ave" to "avenue", "hwy" to "highway",
+    "est" to "estate", "ctr" to "centre", "sq" to "square", "bt" to "bus terminus",
+)
+
+private fun squash(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
 @Composable
 fun RoutesContent(ui: RoutesUi, actions: RoutesActions, header: @Composable () -> Unit) {
     if (ui.open != null) RouteStops(ui, ui.open, actions) else RouteSearch(ui, actions, header)
@@ -105,6 +152,7 @@ fun RoutesContent(ui: RoutesUi, actions: RoutesActions, header: @Composable () -
 private fun RouteSearch(ui: RoutesUi, actions: RoutesActions, header: @Composable () -> Unit) {
     val pal = Pal.current
     val results = remember(ui.state.all, ui.query, ui.co) { filterRoutes(ui.state.all, ui.query, ui.co) }
+    val stops = remember(ui.stops, ui.query, ui.co, ui.here) { filterStops(ui.stops, ui.query, ui.co, ui.here) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "#header") { header() }
         item(key = "#search") {
@@ -112,11 +160,11 @@ private fun RouteSearch(ui: RoutesUi, actions: RoutesActions, header: @Composabl
                 value = ui.query, onValueChange = actions::setQuery,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
                 singleLine = true,
-                placeholder = { Text("Route number, e.g. 1A", color = pal.subtext) },
+                placeholder = { Text("Route or stop, e.g. 1A, Peking Rd", color = pal.subtext, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Outlined.Search, null, tint = pal.subtext) },
                 trailingIcon = if (ui.query.isEmpty()) null else ({ IconBtn(Icons.Outlined.Close, "Clear", { actions.setQuery("") }, pal.subtext) }),
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, color = pal.text, fontWeight = FontWeight.Bold),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Search, autoCorrectEnabled = false),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Text, imeAction = ImeAction.Search, autoCorrectEnabled = false),
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = pal.accent, unfocusedBorderColor = pal.key, cursorColor = pal.accent),
             )
@@ -125,25 +173,62 @@ private fun RouteSearch(ui: RoutesUi, actions: RoutesActions, header: @Composabl
             Segmented(listOf("All", "KMB / LWB", "Citybus"), companyFilters.indexOf(ui.co)) { actions.setCompany(companyFilters[it]) }
         }
         when {
-            ui.state.all.isEmpty() && ui.state.error != null -> item(key = "#error") {
+            ui.state.all.isEmpty() && stops.isEmpty() && ui.state.error != null -> item(key = "#error") {
                 EmptyState("Route list unavailable", ui.state.error, "Try again", actions::retry)
             }
-            ui.state.all.isEmpty() -> item(key = "#loading") {
+            ui.state.all.isEmpty() && stops.isEmpty() -> item(key = "#loading") {
                 Text("Loading routes…", color = pal.subtext, fontSize = 15.sp, modifier = Modifier.padding(24.dp))
             }
-            results.isEmpty() -> item(key = "#none") {
-                EmptyState("No matching routes", "No ${if (ui.co == null) "" else (if (ui.co == Company.KMB) "KMB / LWB " else "Citybus ")}route starts with “${ui.query}”.")
+            results.isEmpty() && stops.isEmpty() -> item(key = "#none") {
+                val who = if (ui.co == null) "" else (if (ui.co == Company.KMB) "KMB / LWB " else "Citybus ")
+                EmptyState("Nothing found", "No ${who}route or stop matches “${ui.query.trim()}”.")
             }
             else -> {
-                item(key = "#count") {
-                    Header(if (ui.query.isBlank()) "All routes · ${results.size}" else "${results.size} matching")
+                if (results.isNotEmpty()) {
+                    item(key = "#count") {
+                        Header(if (ui.query.isBlank()) "All routes · ${results.size}" else "Routes · ${results.size}")
+                    }
+                    items(results, key = { it.key }) { r ->
+                        RouteRow(r, ui.lang) { actions.openRoute(r) }
+                        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
+                    }
                 }
-                items(results, key = { it.key }) { r ->
-                    RouteRow(r, ui.lang) { actions.openRoute(r) }
-                    HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
+                if (stops.isNotEmpty()) {
+                    item(key = "#stopCount") {
+                        Header(if (stops.size >= MAX_STOP_RESULTS) "Stops · first $MAX_STOP_RESULTS" else "Stops · ${stops.size}")
+                    }
+                    items(stops, key = { "stop:" + it.key }) { s ->
+                        StopResultRow(s, ui.lang, ui.here, s.key in ui.favStopKeys, { actions.openStop(s) }, { actions.toggleFavStop(s) })
+                        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StopResultRow(s: Stop, lang: Lang, here: LatLon?, favourite: Boolean, onClick: () -> Unit, onLongPress: () -> Unit) {
+    val pal = Pal.current
+    val far = here?.let { Geo.distanceLabel(Geo.metres(it, s)) }
+    Row(
+        Modifier.fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress, onLongClickLabel = if (favourite) "Remove from favourites" else "Add to favourites")
+            .semantics(mergeDescendants = true) { contentDescription = "Stop ${s.name.of(lang)}, ${s.co.label}" + (far?.let { ", $it" } ?: "") + if (favourite) ", favourite" else "" }
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(companyColor(s.co)))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s.name.main(lang), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (favourite) Icon(Icons.Filled.Star, null, tint = pal.warning, modifier = Modifier.padding(start = 6.dp).size(16.dp))
+            }
+            SecondName(s.name, lang, 15.sp, color = pal.text)
+            Text(s.co.label, color = pal.subtext, fontSize = 13.sp)
+        }
+        far?.let { Text(it, color = pal.subtext, fontSize = 15.sp, fontWeight = FontWeight.Light) }
     }
 }
 

@@ -352,7 +352,7 @@ class MainActivity : ComponentActivity() {
                 val co by vm.routeCo.collectAsState()
                 val open by vm.routeView.collectAsState()
                 app.busarrivals.ui.RoutesContent(
-                    app.busarrivals.ui.RoutesUi(rs, query, co, lang, open, favKeys),
+                    app.busarrivals.ui.RoutesUi(rs, query, co, lang, open, favKeys, vm.stops.collectAsState().value, vm.location.collectAsState().value),
                     object : app.busarrivals.ui.RoutesActions {
                         override fun setQuery(q: String) = vm.setRouteQuery(q)
                         override fun setCompany(co: Company?) = vm.setRouteCo(co)
@@ -360,6 +360,7 @@ class MainActivity : ComponentActivity() {
                         override fun closeRoute() = vm.closeRoute()
                         override fun openBus(r: app.busarrivals.data.RouteInfo, s: Stop) = vm.openRouteBus(r, s)
                         override fun toggleFavStop(s: Stop) { vm.toggleFavStop(s) }
+                        override fun openStop(s: Stop) = vm.openStop(s)
                         override fun retry() = vm.loadRoutes(force = true)
                     },
                     header,

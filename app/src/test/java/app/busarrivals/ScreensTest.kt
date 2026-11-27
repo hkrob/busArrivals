@@ -325,6 +325,7 @@ class ScreensTest {
                             override fun closeRoute() { open = null; log += "close" }
                             override fun openBus(r: app.busarrivals.data.RouteInfo, s: Stop) { log += "bus ${r.route} ${s.id}" }
                             override fun toggleFavStop(s: Stop) { log += "fav ${s.id}" }
+                            override fun openStop(s: Stop) { log += "stop ${s.id}" }
                             override fun retry() {}
                         },
                     ) { Header(Tab.Routes, "780 routes · KMB + Citybus") }
@@ -342,5 +343,41 @@ class ScreensTest {
         rule.onNodeWithText("CHATHAM ROAD SOUTH").performTouchInput { longClick() }
         rule.onNodeWithText("Other direction").performClick()
         assertEquals(listOf("open KMB 1 O", "bus 1 R1", "fav R2", "open KMB 1 I"), log)
+    }
+
+    @Test fun routesTabSearchFindsStopsByName() {
+        val stops = listOf(
+            Stop(Company.KMB, "K1", Names("PEKING ROAD, CANTON ROAD", "廣東道,北京道"), 22.2960, 114.1690),
+            Stop(Company.CTB, "C1", Names("Peking Road, Canton Road", "北京道, 廣東道"), 22.2961, 114.1692),
+            Stop(Company.KMB, "K2", Names("STAR FERRY", "尖沙咀碼頭"), 22.2940, 114.1680),
+        )
+        val log = mutableListOf<String>()
+        var query by androidx.compose.runtime.mutableStateOf("peking rd")
+        rule.setContent {
+            BusTheme(ThemeMode.Light, false) {
+                Box(Modifier.fillMaxSize().background(Pal.current.bg)) {
+                    app.busarrivals.ui.RoutesContent(
+                        app.busarrivals.ui.RoutesUi(RoutesState(listOf()), query, null, Lang.En, null, setOf(), stops, app.busarrivals.data.LatLon(22.2955, 114.1694)),
+                        object : app.busarrivals.ui.RoutesActions {
+                            override fun setQuery(q: String) { query = q }
+                            override fun setCompany(c: Company?) {}
+                            override fun openRoute(r: app.busarrivals.data.RouteInfo) {}
+                            override fun closeRoute() {}
+                            override fun openBus(r: app.busarrivals.data.RouteInfo, s: Stop) {}
+                            override fun toggleFavStop(s: Stop) { log += "fav ${s.id}" }
+                            override fun openStop(s: Stop) { log += "stop ${s.id}" }
+                            override fun retry() {}
+                        },
+                    ) { Header(Tab.Routes, "") }
+                }
+            }
+        }
+        // "Rd" finds "Road", and stops show even while the route list is still loading.
+        rule.onNodeWithText("STOPS · 2").assertExists()
+        shot("routes_stop_search")
+        rule.onNodeWithText("Peking Road, Canton Road").performClick()
+        query = "碼頭"
+        rule.onNodeWithText("STAR FERRY").performTouchInput { longClick() }
+        assertEquals(listOf("stop C1", "fav K2"), log)
     }
 }
