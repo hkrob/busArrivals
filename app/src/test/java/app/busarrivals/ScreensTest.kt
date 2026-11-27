@@ -13,6 +13,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -21,6 +23,8 @@ import androidx.compose.material3.Text
 import app.busarrivals.about.Release
 import app.busarrivals.data.ArrivalSort
 import app.busarrivals.BusDetail
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import app.busarrivals.data.Company
 import app.busarrivals.data.FavRoute
 import app.busarrivals.data.FavStop
@@ -275,6 +279,7 @@ class ScreensTest {
                             override fun back() { log += "back" }
                             override fun refresh() {}
                             override fun toggleFavourite() { log += "fav" }
+                            override fun toggleStop(s: app.busarrivals.data.RouteStop) { log += "stop ${s.id}" }
                         },
                     )
                 }
@@ -288,5 +293,48 @@ class ScreensTest {
         rule.onNodeWithText("Chuk Yuen Estate Bus Terminus").assertDoesNotExist()
         rule.onNodeWithText("Show 2 earlier stops the bus has passed").performClick()
         rule.onNodeWithText("Chuk Yuen Estate Bus Terminus").assertExists()
+        // Touch and hold a stop on the route to favourite it.
+        rule.onNodeWithText("Kowloon City Plaza").performTouchInput { longClick() }
+        assertEquals(listOf("stop K6"), log)
+    }
+
+    @Test fun routesTabSearchesByNumberAndCompanyThenListsStops() {
+        val all = app.busarrivals.data.Feeds.parseKmbRoutes(Fixtures.read("kmb_routes_trimmed.json")) +
+            app.busarrivals.data.Feeds.parseCtbRouteInfos(Fixtures.read("ctb_routes_trimmed.json"))
+        val log = mutableListOf<String>()
+        var query by androidx.compose.runtime.mutableStateOf("1")
+        var co by androidx.compose.runtime.mutableStateOf<Company?>(null)
+        var open by androidx.compose.runtime.mutableStateOf<RouteView?>(null)
+        val routeStops = listOf("STAR FERRY", "MIDDLE ROAD", "CHATHAM ROAD SOUTH", "TSIM SHA TSUI POLICE STATION", "CHUK YUEN ESTATE")
+            .mapIndexed { i, n -> Stop(Company.KMB, "R$i", Names(n, ""), 22.3, 114.17) }
+        rule.setContent {
+            BusTheme(ThemeMode.Light, false) {
+                Box(Modifier.fillMaxSize().background(Pal.current.bg)) {
+                    app.busarrivals.ui.RoutesContent(
+                        app.busarrivals.ui.RoutesUi(RoutesState(all), query, co, Lang.En, open, setOf("KMB:R2")),
+                        object : app.busarrivals.ui.RoutesActions {
+                            override fun setQuery(q: String) { query = q; log += "q $q" }
+                            override fun setCompany(c: Company?) { co = c }
+                            override fun openRoute(r: app.busarrivals.data.RouteInfo) { open = RouteView(r, routeStops, loading = false); log += "open ${r.co.short} ${r.route} ${r.dir}" }
+                            override fun closeRoute() { open = null; log += "close" }
+                            override fun openBus(r: app.busarrivals.data.RouteInfo, s: Stop) { log += "bus ${r.route} ${s.id}" }
+                            override fun toggleFavStop(s: Stop) { log += "fav ${s.id}" }
+                            override fun retry() {}
+                        },
+                    ) { Header(Tab.Routes, "780 routes · KMB + Citybus") }
+                }
+            }
+        }
+        shot("routes")
+        rule.onNodeWithText("Citybus").performClick()
+        rule.onNodeWithText("\u2192 Happy Valley (Upper)").assertExists()
+        rule.onAllNodesWithText("\u2192 STAR FERRY").assertCountEquals(0)
+        rule.onNodeWithText("All").performClick()
+        rule.onAllNodesWithText("\u2192 STAR FERRY")[0].performClick()
+        shot("route_stops")
+        rule.onNodeWithText("MIDDLE ROAD").performClick()
+        rule.onNodeWithText("CHATHAM ROAD SOUTH").performTouchInput { longClick() }
+        rule.onNodeWithText("Other direction").performClick()
+        assertEquals(listOf("open KMB 1 O", "bus 1 R1", "fav R2", "open KMB 1 I"), log)
     }
 }

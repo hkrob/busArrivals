@@ -42,6 +42,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,12 +62,14 @@ import java.time.format.DateTimeFormatter
 /** Passed stops shown above the bus before the rest fold away. */
 const val KEEP_PASSED = 2
 
-data class BusUi(val detail: BusDetail, val lang: Lang, val now: Instant, val favourite: Boolean)
+data class BusUi(val detail: BusDetail, val lang: Lang, val now: Instant, val favourite: Boolean, val favStopKeys: Set<String> = emptySet())
 
 interface BusActions {
     fun back()
     fun refresh()
     fun toggleFavourite()
+    /** Touch and hold a stop on the route: add it to (or remove it from) favourite stops. */
+    fun toggleStop(s: RouteStop)
 }
 
 private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
@@ -148,10 +153,14 @@ fun BusContent(ui: BusUi, actions: BusActions) {
                 val busHere = line.busBefore == i
                 StopLineRow(
                     s, RouteTrack.ourTime(line, i), stateOf(line, i), ui.lang, ui.now,
+                    favourite = "${d.row.co.name}:${s.id}" in ui.favStopKeys, onLongPress = { actions.toggleStop(s) },
                     first = i == 0, last = i == line.stops.lastIndex,
                     busArriving = busHere && !line.busAtStop,
                     busAtStop = busHere && line.busAtStop,
                 )
+            }
+            item(key = "#hint") {
+                Text("Touch and hold a stop to add it to favourites.", color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
             }
         }
     }
@@ -209,6 +218,7 @@ private fun NextArrivals(ui: BusUi) {
 @Composable
 private fun StopLineRow(
     s: RouteStop, time: Instant?, state: StopState, lang: Lang, now: Instant,
+    favourite: Boolean, onLongPress: () -> Unit,
     first: Boolean, last: Boolean, busArriving: Boolean, busAtStop: Boolean,
 ) {
     val pal = Pal.current
@@ -221,9 +231,21 @@ private fun StopLineRow(
         StopState.Mine -> ", your stop"
         else -> ""
     } + (if (busAtStop) ", bus is here" else "") + (if (busArriving) ", bus arriving next" else "") +
-        (if (!passed && time != null) ", ${Arrivals.label(time, now)}" else "")
+        (if (!passed && time != null) ", ${Arrivals.label(time, now)}" else "") + (if (favourite) ", favourite" else "")
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val longLabel = if (favourite) "Remove stop from favourites" else "Add stop to favourites"
 
-    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = spoken }) {
+    // Only touch and hold does anything here, so no tap ripple: a long press, plus the same action for TalkBack.
+    Column(
+        Modifier.fillMaxWidth()
+            .pointerInput(onLongPress) {
+                detectTapGestures(onLongPress = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onLongPress() })
+            }
+            .semantics(mergeDescendants = true) {
+                contentDescription = spoken
+                onLongClick(longLabel) { onLongPress(); true }
+            },
+    ) {
         if (busArriving) BusMarkerRow(pal.subtext.copy(alpha = 0.3f), pal.accent)
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             // The track: a line through a dot.
@@ -243,12 +265,15 @@ private fun StopLineRow(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).padding(vertical = if (state == StopState.Mine) 14.dp else 10.dp).alpha(if (passed) 0.45f else 1f)) {
-                Text(
-                    s.name.of(lang), color = if (state == StopState.Mine) pal.accent else pal.text,
-                    fontSize = if (state == StopState.Mine) 17.sp else 15.sp,
-                    fontWeight = if (state == StopState.Mine) FontWeight.Bold else FontWeight.Normal,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        s.name.of(lang), color = if (state == StopState.Mine) pal.accent else pal.text,
+                        fontSize = if (state == StopState.Mine) 17.sp else 15.sp,
+                        fontWeight = if (state == StopState.Mine) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (favourite) Icon(Icons.Filled.Star, "Favourite stop", tint = pal.warning, modifier = Modifier.padding(start = 6.dp).size(16.dp))
+                }
                 if (state == StopState.Mine) {
                     Text(
                         "YOUR STOP", color = pal.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,

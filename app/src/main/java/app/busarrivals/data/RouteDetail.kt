@@ -122,3 +122,56 @@ class RouteRepository(private val http: Net, private val stops: StopRepository) 
         const val MAX_CTB_CALLS = 40
     }
 }
+
+/** All routes of both operators, for the Routes tab, plus the stops along any one of them. */
+class RouteCatalog(private val http: Net, private val stops: StopRepository, private val dir: java.io.File) {
+    @kotlinx.serialization.Serializable
+    private data class Saved(val savedAt: Long, val routes: List<RouteInfo>)
+
+    private val file get() = java.io.File(dir, "routes-v1.json")
+    private var memory: List<RouteInfo>? = null
+    private val stopCache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+    /** What's saved on the phone, if anything; instant. */
+    fun cached(): List<RouteInfo>? = memory ?: runCatching { json.decodeFromString(Saved.serializer(), file.readText()).routes }.getOrNull()?.also { memory = it }
+
+    private fun savedAt(): Long = runCatching { json.decodeFromString(Saved.serializer(), file.readText()).savedAt }.getOrDefault(0L)
+
+    /**
+     * Both operators' routes. Uses the saved copy if it's under a day old; otherwise asks both feeds and keeps whatever
+     * came back (an operator that fails keeps its saved routes). Throws only if there's nothing at all.
+     */
+    suspend fun load(force: Boolean = false): List<RouteInfo> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val have = cached()
+        if (!force && have != null && System.currentTimeMillis() - savedAt() < MAX_AGE_MS) return@withContext have
+        val (kmb, ctb) = coroutineScope {
+            val k = async { runCatching { Feeds.parseKmbRoutes(http.get(Feeds.kmbRoutes())) }.getOrNull()?.takeIf { it.isNotEmpty() } }
+            val c = async { runCatching { Feeds.parseCtbRouteInfos(http.get(Feeds.ctbRoutes())) }.getOrNull()?.takeIf { it.isNotEmpty() } }
+            k.await() to c.await()
+        }
+        if (kmb == null && ctb == null) return@withContext have ?: throw java.io.IOException("Couldn't load the route list")
+        val all = (kmb ?: have.orEmpty().filter { it.co == Company.KMB }) + (ctb ?: have.orEmpty().filter { it.co == Company.CTB })
+        memory = all
+        if (kmb != null && ctb != null) runCatching {
+            dir.mkdirs()
+            val tmp = java.io.File(dir, "routes-v1.json.tmp")
+            tmp.writeText(json.encodeToString(Saved.serializer(), Saved(System.currentTimeMillis(), all)))
+            tmp.renameTo(file)
+        }
+        all
+    }
+
+    /** The stops along [r], in order. A stop the phone doesn't know yet (stop list still loading) is left out. */
+    suspend fun stopsOf(r: RouteInfo): List<Stop> {
+        val ids = stopCache[r.key] ?: when (r.co) {
+            Company.KMB -> Feeds.parseKmbRouteStops(http.get(Feeds.kmbRouteStops(r.route, r.dir == "I", r.serviceType)))
+            Company.CTB -> Feeds.parseCtbRouteStops(http.get(Feeds.ctbRouteStops(r.route, r.dir == "I")))
+        }.also { if (it.isNotEmpty()) stopCache[r.key] = it }
+        val byKey = stops.stops.value.associateBy { it.key }
+        return ids.mapNotNull { byKey["${r.co.name}:$it"] }
+    }
+
+    companion object {
+        const val MAX_AGE_MS = 24L * 60 * 60 * 1000
+    }
+}

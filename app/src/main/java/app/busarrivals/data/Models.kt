@@ -93,3 +93,19 @@ data class FavRoute(
         fun key(co: Company, route: String, dir: String, serviceType: Int, stopKey: String) = "${co.name}:$route:$dir:$serviceType@$stopKey"
     }
 }
+
+/** One direction of a route (and, for KMB, one service type), as the Routes tab lists it. */
+@kotlinx.serialization.Serializable
+data class RouteInfo(
+    val co: Company,
+    val route: String,
+    /** "O" outbound, "I" inbound. */
+    val dir: String,
+    val serviceType: Int,
+    val orig: Names,
+    val dest: Names,
+) {
+    val key get() = "${co.name}:$route:$dir:$serviceType"
+    /** KMB's service type 1 is the normal service; others are special departures or variants. */
+    val special get() = serviceType != 1
+}

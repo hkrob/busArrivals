@@ -175,21 +175,31 @@ class MainActivity : ComponentActivity() {
                 val tab by vm.tab.collectAsState()
                 val bus by vm.bus.collectAsState()
                 // Back closes the bus page, then steps towards Home before it leaves the app.
-                BackHandler(enabled = tab != Tab.Home || bus != null) { if (bus != null) vm.closeBus() else vm.selectTab(Tab.Home) }
+                val routeView by vm.routeView.collectAsState()
+                BackHandler(enabled = tab != Tab.Home || bus != null) {
+                    when {
+                        bus != null -> vm.closeBus()
+                        tab == Tab.Routes && routeView != null -> vm.closeRoute()
+                        else -> vm.selectTab(Tab.Home)
+                    }
+                }
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Pal.current.bg), contentAlignment = Alignment.TopCenter) {
                     val landscape = maxWidth > maxHeight
                     Box(Modifier.fillMaxHeight().widthIn(max = if (landscape) 1000.dp else 640.dp).fillMaxWidth().statusBarsPadding().navigationBarsPadding()) {
                         val openBus = bus
                         if (openBus != null) {
                             val favRoutes by vm.favRoutes.collectAsState()
+                            val favStopsNow by vm.favStops.collectAsState()
+                            val favStopKeys = remember(favStopsNow) { favStopsNow.map { it.key }.toSet() }
                             val settings by vm.settings.collectAsState()
                             val now by vm.now.collectAsState()
                             app.busarrivals.ui.BusContent(
-                                app.busarrivals.ui.BusUi(openBus, settings.lang, now, favRoutes.any { it.key == openBus.row.favKey(openBus.stop.key) }),
+                                app.busarrivals.ui.BusUi(openBus, settings.lang, now, favRoutes.any { it.key == openBus.row.favKey(openBus.stop.key) }, favStopKeys),
                                 object : app.busarrivals.ui.BusActions {
                                     override fun back() = vm.closeBus()
                                     override fun refresh() { vm.refresh() }
                                     override fun toggleFavourite() { vm.toggleFavRoute(openBus.stop, openBus.row) }
+                                    override fun toggleStop(s: app.busarrivals.data.RouteStop) { vm.toggleFavStop(openBus.row.co, s.id) }
                                 },
                             )
                         } else {
@@ -231,12 +241,20 @@ class MainActivity : ComponentActivity() {
                 arrivals.updatedAt != null -> "Live · " + updatedLabel(arrivals.updatedAt!!).lowercase() to pal.positive
                 else -> "Loading…" to pal.warning
             }
+            Tab.Routes -> {
+                val rs by vm.routes.collectAsState()
+                when {
+                    rs.loading && rs.all.isEmpty() -> "Loading routes…" to pal.warning
+                    rs.error != null -> (if (rs.all.isEmpty()) rs.error!! else "Offline · saved route list") to pal.negative
+                    else -> "${NumberFormat.getIntegerInstance().format(rs.all.map { it.co to it.route }.distinct().size)} routes · KMB + Citybus" to pal.positive
+                }
+            }
             Tab.Favourites -> "${plural(favStops.size, "stop")} · ${plural(favRoutes.size, "bus", "buses")}" to pal.accent
             Tab.About -> "Version ${vm.currentVersion}" to (if (update is UpdateState.Available) pal.warning else pal.positive)
         }
         val header: @Composable () -> Unit = {
             Column {
-                TopBar(status, color, onRefresh = if (tab == Tab.Stop || tab == Tab.Favourites) ({ vm.refresh() }) else null)
+                TopBar(status, color, onRefresh = if (tab == Tab.Stop || tab == Tab.Favourites || tab == Tab.Routes) ({ vm.refresh() }) else null)
                 Tabs(tab, vm::selectTab)
             }
         }
@@ -283,6 +301,25 @@ class MainActivity : ComponentActivity() {
                         override fun toggleFavRoute(r: RouteArrivals) { stop?.let { vm.toggleFavRoute(it, r) } }
                         override fun openBus(r: RouteArrivals) { stop?.let { vm.openBus(it, r) } }
                         override fun goHome() = vm.selectTab(Tab.Home)
+                    },
+                    header,
+                )
+            }
+            Tab.Routes -> {
+                val rs by vm.routes.collectAsState()
+                val query by vm.routeQuery.collectAsState()
+                val co by vm.routeCo.collectAsState()
+                val open by vm.routeView.collectAsState()
+                app.busarrivals.ui.RoutesContent(
+                    app.busarrivals.ui.RoutesUi(rs, query, co, lang, open, favKeys),
+                    object : app.busarrivals.ui.RoutesActions {
+                        override fun setQuery(q: String) = vm.setRouteQuery(q)
+                        override fun setCompany(co: Company?) = vm.setRouteCo(co)
+                        override fun openRoute(r: app.busarrivals.data.RouteInfo) = vm.openRoute(r)
+                        override fun closeRoute() = vm.closeRoute()
+                        override fun openBus(r: app.busarrivals.data.RouteInfo, s: Stop) = vm.openRouteBus(r, s)
+                        override fun toggleFavStop(s: Stop) { vm.toggleFavStop(s) }
+                        override fun retry() = vm.loadRoutes(force = true)
                     },
                     header,
                 )

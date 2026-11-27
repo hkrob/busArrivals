@@ -3,11 +3,12 @@
 When's the next bus? Hong Kong's bus stops on a map, and live arrival times for KMB, Long Win and Citybus. Android (Compose, Material 3, compile and target SDK 37), in the same style as [robFX](https://github.com/hkrob/robFX).
 
 <p align="center">
-  <img src="docs/screenshots/map-emulator.png" width="16%" alt="Home: map of nearby stops (emulator, live data)">
-  <img src="docs/screenshots/stop.png" width="16%" alt="Bus stop: next arrivals">
-  <img src="docs/screenshots/bus.png" width="16%" alt="Bus page: next arrivals, then the route with the bus on it">
-  <img src="docs/screenshots/favourites.png" width="16%" alt="Favourites">
-  <img src="docs/screenshots/about.png" width="16%" alt="About, updates and settings">
+  <img src="docs/screenshots/map-emulator.png" width="14%" alt="Home: map of nearby stops (emulator, live data)">
+  <img src="docs/screenshots/stop.png" width="14%" alt="Bus stop: next arrivals">
+  <img src="docs/screenshots/routes.png" width="14%" alt="Routes: search by route number and company">
+  <img src="docs/screenshots/bus.png" width="14%" alt="Bus page: next arrivals, then the route with the bus on it">
+  <img src="docs/screenshots/favourites.png" width="14%" alt="Favourites">
+  <img src="docs/screenshots/about.png" width="14%" alt="About, updates and settings">
 </p>
 
 <sub>The first screenshot is from an emulator with live data; the others are headless renders from the test suite with sample data.</sub>
@@ -16,7 +17,8 @@ When's the next bus? Hong Kong's bus stops on a map, and live arrival times for 
 
 - **Home**: the Lands Department map with nearby stops (red KMB/LWB, yellow Citybus) and the nearest stops listed underneath. Tap a stop for its arrivals; touch and hold to add it to favourites. Uses your location if you allow it, otherwise starts in Central.
 - **Bus stop**: the stop's name, then each route's next bus in minutes, soonest first (or by route). Refreshes every 30 s while on screen. Tap a route for its bus page; touch and hold to save it as a favourite bus.
-- **Bus page** (opens over the Bus stop or Favourites tab): the next three arrivals at your stop, then the whole route. Stops the bus has passed are greyed out (older ones fold away), the bus sits on the line where it is now, and the stops still to come show when it gets there. KMB comes from one route-wide call; Citybus has no route-wide feed, so the app asks each stop up to yours and three after. Back returns to the tab.
+- **Bus page** (opens over the Bus stop or Favourites tab): the next three arrivals at your stop, then the whole route. Stops the bus has passed are greyed out (older ones fold away), the bus sits on the line where it is now, and the stops still to come show when it gets there. KMB comes from one route-wide call; Citybus has no route-wide feed, so the app asks each stop up to yours and three after. Touch and hold a stop on the route to add it to favourites. Back returns to the tab.
+- **Routes**: every KMB/LWB and Citybus route, searched by route number and filtered by company. Pick one to see its stops in order ("Other direction" flips it); tap a stop for that bus's page there, touch and hold to add the stop to favourites. The route list comes from the operators' route feeds and is kept for a day.
 - **Favourites**: saved buses and stops with their next times. Tap a bus for its bus page, a stop for its arrivals; touch and hold to remove.
 - **About**: updates (including automatic updates), stop-name language (English / 繁體中文), theme, data credits, what's new.
 

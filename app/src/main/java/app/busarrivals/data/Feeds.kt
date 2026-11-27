@@ -22,6 +22,7 @@ object Feeds {
 
     fun kmbStops() = "$KMB/stop"
     fun kmbStopEta(stopId: String) = "$KMB/stop-eta/$stopId"
+    fun kmbRoutes() = "$KMB/route/"
     fun kmbRouteStops(route: String, inbound: Boolean, serviceType: Int) = "$KMB/route-stop/$route/${if (inbound) "inbound" else "outbound"}/$serviceType"
     fun kmbRouteEta(route: String, serviceType: Int) = "$KMB/route-eta/$route/$serviceType"
     fun ctbRoutes() = "$CTB/route/CTB"
@@ -49,6 +50,23 @@ object Feeds {
     fun parseCtbStop(body: String): Stop? = (data(body) as? JsonObject)?.let { stopOf(Company.CTB, it) }
 
     fun parseCtbRoutes(body: String): List<String> = dataArray(body).map { it.str("route") }.filter { it.isNotBlank() }.distinct()
+
+    /** Every KMB route, direction and service type. */
+    fun parseKmbRoutes(body: String): List<RouteInfo> = dataArray(body).mapNotNull { o ->
+        val route = o.str("route").ifBlank { return@mapNotNull null }
+        RouteInfo(
+            Company.KMB, route, o.str("bound").ifBlank { "O" }, o.int("service_type") ?: 1,
+            Names(o.str("orig_en").trim(), o.str("orig_tc").trim()), Names(o.str("dest_en").trim(), o.str("dest_tc").trim()),
+        )
+    }
+
+    /** Citybus lists each route once (outbound); the inbound direction runs the other way. Circular routes may have no inbound stops. */
+    fun parseCtbRouteInfos(body: String): List<RouteInfo> = dataArray(body).flatMap { o ->
+        val route = o.str("route").ifBlank { return@flatMap emptyList() }
+        val orig = Names(o.str("orig_en").trim(), o.str("orig_tc").trim())
+        val dest = Names(o.str("dest_en").trim(), o.str("dest_tc").trim())
+        listOf(RouteInfo(Company.CTB, route, "O", 1, orig, dest), RouteInfo(Company.CTB, route, "I", 1, dest, orig))
+    }.distinctBy { it.key }
 
     /** Stop ids along one direction of a Citybus route, in order. */
     fun parseCtbRouteStops(body: String): List<String> =

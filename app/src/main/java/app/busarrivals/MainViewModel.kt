@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.busarrivals.data.ArrivalSort
 import app.busarrivals.data.Arrivals
+import app.busarrivals.data.Company
 import app.busarrivals.data.FavRoute
 import app.busarrivals.data.Geo
 import app.busarrivals.ui.HkMap
@@ -33,7 +34,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.Instant
 
-enum class Tab(val title: String) { Home("Home"), Stop("Bus stop"), Favourites("Favourites"), About("About") }
+enum class Tab(val title: String) { Home("Home"), Stop("Bus stop"), Routes("Routes"), Favourites("Favourites"), About("About") }
 
 /** Arrivals for one stop, as the Stop tab (and each favourite) shows them. */
 data class StopArrivals(
@@ -41,6 +42,21 @@ data class StopArrivals(
     /** When these times were fetched; null before the first answer. */
     val updatedAt: Instant? = null,
     val loading: Boolean = false,
+    val error: String? = null,
+)
+
+/** The Routes tab's list of every route. */
+data class RoutesState(
+    val all: List<app.busarrivals.data.RouteInfo> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
+)
+
+/** One route opened from the Routes tab, with its stops in order. */
+data class RouteView(
+    val info: app.busarrivals.data.RouteInfo,
+    val stops: List<Stop> = emptyList(),
+    val loading: Boolean = true,
     val error: String? = null,
 )
 
@@ -171,7 +187,66 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     fun selectTab(t: Tab) {
         _bus.value = null
         _tab.value = t
+        if (t == Tab.Routes) loadRoutes()
         restartPolling()
+    }
+
+    private val _routes = MutableStateFlow(RoutesState())
+    val routes: StateFlow<RoutesState> = _routes.asStateFlow()
+    private val _routeQuery = MutableStateFlow("")
+    val routeQuery: StateFlow<String> = _routeQuery.asStateFlow()
+    /** Company filter on the Routes tab; null shows both. */
+    private val _routeCo = MutableStateFlow<Company?>(null)
+    val routeCo: StateFlow<Company?> = _routeCo.asStateFlow()
+    private val _routeView = MutableStateFlow<RouteView?>(null)
+    val routeView: StateFlow<RouteView?> = _routeView.asStateFlow()
+    private var routeJob: Job? = null
+
+    fun setRouteQuery(q: String) { _routeQuery.value = q.uppercase().filter { it.isLetterOrDigit() }.take(6) }
+    fun setRouteCo(co: Company?) { _routeCo.value = co }
+
+    fun loadRoutes(force: Boolean = false) {
+        if (_routes.value.loading) return
+        if (!force && _routes.value.all.isNotEmpty() && _routes.value.error == null) return
+        c.catalog.cached()?.let { if (_routes.value.all.isEmpty()) _routes.value = RoutesState(it) }
+        _routes.update { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            _routes.value = try {
+                RoutesState(c.catalog.load(force))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _routes.value.copy(loading = false, error = "Couldn't load the route list. Check your connection.")
+            }
+        }
+    }
+
+    fun openRoute(r: app.busarrivals.data.RouteInfo) {
+        _routeView.value = RouteView(r)
+        routeJob?.cancel()
+        routeJob = viewModelScope.launch {
+            val v = try {
+                val stops = c.catalog.stopsOf(r)
+                RouteView(r, stops, loading = false, error = if (stops.isEmpty()) "No stops listed for this direction" else null)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                RouteView(r, loading = false, error = "Couldn't load this route's stops. Check your connection.")
+            }
+            if (_routeView.value?.info?.key == r.key) _routeView.value = v
+        }
+    }
+
+    fun closeRoute() {
+        routeJob?.cancel()
+        _routeView.value = null
+    }
+
+    /** Opens the bus page for a route chosen on the Routes tab, at one of its stops. */
+    fun openRouteBus(r: app.busarrivals.data.RouteInfo, s: Stop) =
+        openBus(s, RouteArrivals(r.co, r.route, r.dir, r.serviceType, r.dest, emptyList(), app.busarrivals.data.Names("", "")))
+
+    /** Favourite a stop by its id along a route (the bus page's route list). */
+    fun toggleFavStop(co: Company, id: String) {
+        c.stops.find("${co.name}:$id")?.let { toggleFavStop(it) }
     }
 
     fun setForeground(v: Boolean) {
@@ -218,6 +293,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
 
     fun refresh() = viewModelScope.launch {
         if (_bus.value != null) { refreshBus(); return@launch }
+        if (_tab.value == Tab.Routes) { _routeView.value?.let { openRoute(it.info) } ?: loadRoutes(force = true); return@launch }
         when (_tab.value) {
             Tab.Stop -> refreshStop()
             Tab.Favourites -> refreshFavourites()
