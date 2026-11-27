@@ -1,0 +1,311 @@
+package app.busarrivals
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.location.LocationManager
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LifecycleEventEffect
+import app.busarrivals.data.ArrivalSort
+import app.busarrivals.data.Company
+import app.busarrivals.data.FavRoute
+import app.busarrivals.data.FavStop
+import app.busarrivals.data.Geo
+import app.busarrivals.data.IndexState
+import app.busarrivals.data.Lang
+import app.busarrivals.data.LatLon
+import app.busarrivals.data.RouteArrivals
+import app.busarrivals.data.Stop
+import app.busarrivals.data.ThemeMode
+import app.busarrivals.ui.AboutActions
+import app.busarrivals.ui.AboutContent
+import app.busarrivals.ui.AboutUi
+import app.busarrivals.ui.BusMap
+import app.busarrivals.ui.FavouritesActions
+import app.busarrivals.ui.FavouritesContent
+import app.busarrivals.ui.FavouritesUi
+import app.busarrivals.ui.HkMap
+import app.busarrivals.ui.HomeActions
+import app.busarrivals.ui.HomeContent
+import app.busarrivals.ui.HomeUi
+import app.busarrivals.ui.StopActions
+import app.busarrivals.ui.StopContent
+import app.busarrivals.ui.StopUi
+import app.busarrivals.ui.Tabs
+import app.busarrivals.ui.TopBar
+import app.busarrivals.ui.theme.BusTheme
+import app.busarrivals.ui.theme.Pal
+import app.busarrivals.ui.theme.resolveDark
+import app.busarrivals.ui.updatedLabel
+import app.busarrivals.update.UpdateInfo
+import app.busarrivals.update.UpdateState
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import java.text.NumberFormat
+
+private fun plural(n: Int, one: String, many: String = one + "s") = "$n " + if (n == 1) one else many
+
+class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_UPDATE = "open_update"
+    }
+
+    private val vm: MainViewModel by viewModels {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                // One synchronous DataStore read so the first frame has the right theme, not a flash of defaults.
+                val initial = runBlocking { container.settings.settings.first() }
+                return MainViewModel(application, initial) as T
+            }
+        }
+    }
+
+    private fun openRequestedUpdate(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_UPDATE, false) != true) return
+        intent.removeExtra(EXTRA_UPDATE)
+        if (vm.updateState.value !is UpdateState.Available) vm.checkForUpdate()
+        vm.selectTab(Tab.About)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openRequestedUpdate(intent)
+    }
+
+    private fun hasLocationPermission() =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    /** A quick last-known fix first, then a fresh one. No Google Play services needed. */
+    @SuppressLint("MissingPermission")
+    private fun fetchLocation(recentre: Boolean) {
+        if (!hasLocationPermission()) return
+        val lm = getSystemService(LOCATION_SERVICE) as LocationManager
+        val providers = lm.getProviders(true)
+        if (providers.isEmpty()) {
+            if (recentre) Toast.makeText(this, "Location is turned off", Toast.LENGTH_SHORT).show()
+            return
+        }
+        providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }?.let {
+            vm.setLocation(LatLon(it.latitude, it.longitude), recentre)
+        }
+        val provider = when {
+            android.os.Build.VERSION.SDK_INT >= 31 && LocationManager.FUSED_PROVIDER in providers -> LocationManager.FUSED_PROVIDER
+            LocationManager.NETWORK_PROVIDER in providers -> LocationManager.NETWORK_PROVIDER
+            else -> providers.first()
+        }
+        runCatching {
+            LocationManagerCompat.getCurrentLocation(lm, provider, null as android.os.CancellationSignal?, ContextCompat.getMainExecutor(this), androidx.core.util.Consumer<android.location.Location?> { loc ->
+                if (loc != null) vm.setLocation(LatLon(loc.latitude, loc.longitude), recentre)
+                else if (recentre && vm.location.value == null) Toast.makeText(this, "Couldn't find your location", Toast.LENGTH_SHORT).show()
+            })
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        HkMap.configure(applicationContext, vm.currentVersion)
+        openRequestedUpdate(intent)
+        setContent {
+            val settings by vm.settings.collectAsState()
+            val dark = resolveDark(settings.theme)
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+                    navigationBarStyle = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+                )
+                onDispose {}
+            }
+            val recentreAfterGrant = remember { booleanArrayOf(false) }
+            val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+                if (granted.values.any { it }) fetchLocation(recentre = true)
+                else if (recentreAfterGrant[0]) Toast.makeText(this, "Without location, the map starts in Central", Toast.LENGTH_SHORT).show()
+            }
+            val askLocation = {
+                locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            }
+            LaunchedEffect(Unit) {
+                if (hasLocationPermission()) fetchLocation(recentre = false) else askLocation()
+            }
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { container.updater.recheckPermission() }
+            LifecycleEventEffect(Lifecycle.Event.ON_START) { container.updater.visible = true; vm.setForeground(true) }
+            LifecycleEventEffect(Lifecycle.Event.ON_STOP) { container.updater.visible = false; vm.setForeground(false) }
+
+            val message by vm.message.collectAsState()
+            LaunchedEffect(message) {
+                message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_SHORT).show(); vm.messageShown() }
+            }
+
+            BusTheme(settings.theme, settings.dynamicColor) {
+                val tab by vm.tab.collectAsState()
+                // Back steps towards Home before it leaves the app.
+                BackHandler(enabled = tab != Tab.Home) { vm.selectTab(Tab.Home) }
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Pal.current.bg), contentAlignment = Alignment.TopCenter) {
+                    val landscape = maxWidth > maxHeight
+                    Box(Modifier.fillMaxHeight().widthIn(max = if (landscape) 1000.dp else 640.dp).fillMaxWidth().statusBarsPadding().navigationBarsPadding()) {
+                        Screens(tab, dark, askLocation = { recentreAfterGrant[0] = true; askLocation() })
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Screens(tab: Tab, dark: Boolean, askLocation: () -> Unit) {
+        val settings by vm.settings.collectAsState()
+        val favStops by vm.favStops.collectAsState()
+        val favRoutes by vm.favRoutes.collectAsState()
+        val favKeys = remember(favStops) { favStops.map { it.key }.toSet() }
+        val now by vm.now.collectAsState()
+        val lang = settings.lang
+        val index by vm.indexState.collectAsState()
+        val kmbError by vm.kmbError.collectAsState()
+        val stops by vm.stops.collectAsState()
+        val arrivals by vm.arrivals.collectAsState()
+        val update by vm.updateState.collectAsState()
+        val pal = Pal.current
+
+        val (status, color) = when (tab) {
+            Tab.Home -> when {
+                kmbError != null -> kmbError!! to pal.negative
+                index is IndexState.Building -> (index as IndexState.Building).let { b ->
+                    (if (b.total > 0) "Loading Citybus stops ${b.done * 100 / b.total}%" else "Loading Citybus stops…") to pal.warning
+                }
+                index is IndexState.Failed -> (index as IndexState.Failed).message to pal.warning
+                stops.isEmpty() -> "Loading bus stops…" to pal.warning
+                else -> "${NumberFormat.getIntegerInstance().format(stops.size)} stops · KMB + Citybus" to pal.positive
+            }
+            Tab.Stop -> when {
+                arrivals.error != null -> "Offline · showing last times" to pal.negative
+                arrivals.updatedAt != null -> "Live · " + updatedLabel(arrivals.updatedAt!!).lowercase() to pal.positive
+                else -> "Loading…" to pal.warning
+            }
+            Tab.Favourites -> "${plural(favStops.size, "stop")} · ${plural(favRoutes.size, "bus", "buses")}" to pal.accent
+            Tab.About -> "Version ${vm.currentVersion}" to (if (update is UpdateState.Available) pal.warning else pal.positive)
+        }
+        val header: @Composable () -> Unit = {
+            Column {
+                TopBar(status, color, onRefresh = if (tab == Tab.Stop || tab == Tab.Favourites) ({ vm.refresh() }) else null)
+                Tabs(tab, vm::selectTab)
+            }
+        }
+
+        when (tab) {
+            Tab.Home -> {
+                val me by vm.location.collectAsState()
+                val camera by vm.camera.collectAsState()
+                val move by vm.move.collectAsState()
+                val from = me ?: camera.center
+                val nearby = remember(stops, from.lat, from.lon) { Geo.nearest(stops, from, 8) }
+                HomeContent(
+                    HomeUi(nearby, me != null, favKeys, lang, camera.zoom < HkMap.MIN_STOP_ZOOM, me != null, stops.isEmpty()),
+                    object : HomeActions {
+                        override fun open(s: Stop) = vm.openStop(s)
+                        override fun toggleFavourite(s: Stop) { vm.toggleFavStop(s) }
+                        override fun locate() {
+                            if (hasLocationPermission()) fetchLocation(recentre = true) else askLocation()
+                        }
+                    },
+                    header,
+                ) { mod ->
+                    BusMap(
+                        stops, favKeys, me, camera, move, dark, lang, pal.accent,
+                        onCamera = vm::setCamera, onTap = vm::openStop, onLongPress = { vm.toggleFavStop(it) }, modifier = mod,
+                    )
+                }
+            }
+            Tab.Stop -> {
+                val stop by vm.stop.collectAsState()
+                val me by vm.location.collectAsState()
+                val s = stop
+                StopContent(
+                    StopUi(
+                        stop = s, lang = lang, arrivals = arrivals, sort = settings.sort, now = now,
+                        isFavourite = s != null && s.key in favKeys,
+                        favRouteKeys = favRoutes.map { it.key }.toSet(),
+                        distance = if (s != null && me != null) Geo.metres(me!!, s) else null,
+                        waitingForIndex = s?.co == Company.CTB && index !is IndexState.Ready,
+                    ),
+                    object : StopActions {
+                        override fun setSort(s: ArrivalSort) { vm.setSort(s) }
+                        override fun toggleFavStop() { stop?.let { vm.toggleFavStop(it) } }
+                        override fun toggleFavRoute(r: RouteArrivals) { stop?.let { vm.toggleFavRoute(it, r) } }
+                        override fun goHome() = vm.selectTab(Tab.Home)
+                    },
+                    header,
+                )
+            }
+            Tab.Favourites -> {
+                val favArrivals by vm.favArrivals.collectAsState()
+                FavouritesContent(
+                    FavouritesUi(favStops, favRoutes, favArrivals, lang, now),
+                    object : FavouritesActions {
+                        override fun openStop(s: FavStop) = vm.openStop(s.toStop())
+                        override fun removeStop(s: FavStop) { vm.toggleFavStop(s.toStop()) }
+                        override fun removeRoute(r: FavRoute) { vm.removeFavRoute(r) }
+                        override fun goHome() = vm.selectTab(Tab.Home)
+                    },
+                    header,
+                )
+            }
+            Tab.About -> {
+                val releases = remember { app.busarrivals.about.Changelog.load(this) }
+                AboutContent(
+                    AboutUi(vm.currentVersion, releases, settings, update),
+                    object : AboutActions {
+                        override fun setTheme(t: ThemeMode) { vm.setTheme(t) }
+                        override fun setDynamic(v: Boolean) { vm.setDynamic(v) }
+                        override fun setLang(l: Lang) { vm.setLang(l) }
+                        override fun setAutoUpdate(v: Boolean) { vm.setAutoUpdate(v) }
+                        override fun checkForUpdate() = vm.checkForUpdate()
+                        override fun install(info: UpdateInfo) = vm.installUpdate(info)
+                        override fun allowInstalls() {
+                            runCatching {
+                                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName")))
+                            }
+                        }
+                        override fun open(url: String) {
+                            runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                        }
+                    },
+                    header,
+                )
+            }
+        }
+    }
+}

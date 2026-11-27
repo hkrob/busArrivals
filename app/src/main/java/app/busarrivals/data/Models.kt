@@ -1,0 +1,93 @@
+package app.busarrivals.data
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.time.Instant
+
+internal val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+
+enum class ThemeMode(val label: String) { System("Auto"), Light("Light"), Dark("Dark"), Amoled("AMOLED") }
+
+enum class Lang(val label: String) { En("English"), Tc("繁體中文") }
+
+/** The operators whose ETA feeds the app reads. KMB's feed also carries Long Win (LWB) routes. */
+enum class Company(val label: String, val short: String) {
+    KMB("KMB / LWB", "KMB"),
+    CTB("Citybus", "CTB"),
+}
+
+/** Text the government feeds give in both languages. */
+@Serializable
+data class Names(val en: String, val tc: String) {
+    fun of(lang: Lang) = if (lang == Lang.Tc) tc.ifBlank { en } else en.ifBlank { tc }
+}
+
+@Serializable
+data class Stop(
+    val co: Company,
+    val id: String,
+    val name: Names,
+    val lat: Double,
+    val lon: Double,
+) {
+    /** Unique across operators: KMB and Citybus number their stops independently. */
+    val key get() = "${co.name}:$id"
+}
+
+/**
+ * One expected departure from the stop. [eta] is null when the operator has no time to give, for instance after the last
+ * bus; [remark] then says why.
+ */
+data class Eta(
+    val co: Company,
+    val route: String,
+    /** "O" outbound, "I" inbound, as both feeds spell it. */
+    val dir: String,
+    val serviceType: Int,
+    val dest: Names,
+    val eta: Instant?,
+    val remark: Names,
+    val seq: Int,
+)
+
+/** A route at a stop, with its upcoming times. What the Stop tab shows as a row. */
+data class RouteArrivals(
+    val co: Company,
+    val route: String,
+    val dir: String,
+    val serviceType: Int,
+    val dest: Names,
+    /** Upcoming times, soonest first. Empty when the operator only had a remark. */
+    val times: List<Instant>,
+    val remark: Names,
+) {
+    val next: Instant? get() = times.firstOrNull()
+    fun favKey(stopKey: String) = FavRoute.key(co, route, dir, serviceType, stopKey)
+}
+
+@Serializable
+data class FavStop(val co: Company, val id: String, val name: Names, val lat: Double, val lon: Double) {
+    val key get() = "${co.name}:$id"
+    fun toStop() = Stop(co, id, name, lat, lon)
+
+    companion object {
+        fun of(s: Stop) = FavStop(s.co, s.id, s.name, s.lat, s.lon)
+    }
+}
+
+/** A favourite bus: one route, in one direction, at one stop. */
+@Serializable
+data class FavRoute(
+    val co: Company,
+    val route: String,
+    val dir: String,
+    val serviceType: Int,
+    val dest: Names,
+    val stop: FavStop,
+) {
+    val key get() = key(co, route, dir, serviceType, stop.key)
+
+    companion object {
+        fun key(co: Company, route: String, dir: String, serviceType: Int, stopKey: String) = "${co.name}:$route:$dir:$serviceType@$stopKey"
+    }
+}

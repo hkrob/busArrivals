@@ -1,0 +1,178 @@
+package app.busarrivals.ui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.busarrivals.StopArrivals
+import app.busarrivals.data.ArrivalSort
+import app.busarrivals.data.Arrivals
+import app.busarrivals.data.Geo
+import app.busarrivals.data.Lang
+import app.busarrivals.data.RouteArrivals
+import app.busarrivals.data.Stop
+import app.busarrivals.ui.theme.Pal
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+data class StopUi(
+    val stop: Stop?,
+    val lang: Lang,
+    val arrivals: StopArrivals,
+    val sort: ArrivalSort,
+    val now: Instant,
+    val isFavourite: Boolean,
+    val favRouteKeys: Set<String>,
+    /** Metres from the user, when their location is known. */
+    val distance: Double?,
+    /** Citybus stops can't list routes until the stop index has been built. */
+    val waitingForIndex: Boolean = false,
+)
+
+interface StopActions {
+    fun setSort(s: ArrivalSort)
+    fun toggleFavStop()
+    fun toggleFavRoute(r: RouteArrivals)
+    fun goHome()
+}
+
+private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
+
+/** "Updated 14:41:05" in the phone's own time zone. */
+fun updatedLabel(t: Instant): String = "Updated " + clock.format(t.atZone(ZoneId.systemDefault()))
+
+@Composable
+fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit) {
+    val pal = Pal.current
+    val stop = ui.stop
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item(key = "#header") { header() }
+        if (stop == null) {
+            item(key = "#none") {
+                EmptyState("No stop chosen", "Pick a bus stop on the map, or from your favourites, to see the next buses.", "Open the map", actions::goHome)
+            }
+            return@LazyColumn
+        }
+        item(key = "#stop") {
+            Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Text(
+                        stop.name.of(ui.lang), color = pal.text, fontSize = 28.sp, fontWeight = FontWeight.Light, lineHeight = 34.sp,
+                        modifier = Modifier.weight(1f).padding(top = 4.dp),
+                    )
+                    IconBtn(
+                        if (ui.isFavourite) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                        if (ui.isFavourite) "Remove stop from favourites" else "Add stop to favourites",
+                        actions::toggleFavStop,
+                        if (ui.isFavourite) pal.warning else pal.keyText,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompanyTag(stop.co)
+                    val bits = listOfNotNull(
+                        ui.distance?.let { Geo.distanceLabel(it) + " away" },
+                        ui.arrivals.updatedAt?.let { updatedLabel(it) },
+                    )
+                    Text(bits.joinToString(" · "), color = pal.subtext, fontSize = 14.sp)
+                }
+                ui.arrivals.error?.let {
+                    Text(it, color = pal.negative, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        }
+        val rows = Arrivals.sort(ui.arrivals.rows, ui.sort)
+        if (rows.size > 1) item(key = "#sort") { SortBar(ArrivalSort.entries.map { it.label }, ui.sort.ordinal) { actions.setSort(ArrivalSort.entries[it]) } }
+        if (rows.isEmpty()) {
+            item(key = "#empty") {
+                when {
+                    ui.arrivals.loading || (ui.arrivals.updatedAt == null && ui.arrivals.error == null) ->
+                        Text("Loading arrivals…", color = pal.subtext, fontSize = 15.sp, modifier = Modifier.padding(24.dp))
+                    ui.waitingForIndex ->
+                        EmptyState("Still loading Citybus stops", "Citybus routes for this stop will show once the stop list has finished loading.")
+                    ui.arrivals.updatedAt != null ->
+                        EmptyState("No buses due", "No route at this stop has an arrival time right now. Late at night, services may have finished.")
+                }
+            }
+        }
+        items(rows, key = { "${it.co}:${it.route}:${it.dir}:${it.serviceType}" }) { r ->
+            ArrivalRow(r, ui.lang, ui.now, favourite = r.favKey(stop.key) in ui.favRouteKeys, onLongPress = { actions.toggleFavRoute(r) })
+            HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
+        }
+        if (rows.isNotEmpty()) item(key = "#hint") {
+            Text("Touch and hold a bus to add it to favourites.", color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, onClick: () -> Unit = {}, onLongPress: () -> Unit, subtitle: String? = null) {
+    val pal = Pal.current
+    val next = r.next
+    val later = r.times.drop(1).take(2).map { Arrivals.minutes(it, now) }
+    val detail = when {
+        later.isNotEmpty() -> "then " + later.joinToString(", ") + " min"
+        else -> r.remark.of(lang)
+    }
+    val spoken = "Route ${r.route} to ${r.dest.of(lang)}, " + (next?.let { Arrivals.label(it, now) } ?: "no time given") + if (favourite) ", favourite" else ""
+    Row(
+        Modifier.fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress, onLongClickLabel = if (favourite) "Remove from favourites" else "Add to favourites")
+            .semantics(mergeDescendants = true) { contentDescription = spoken }
+            .padding(horizontal = 24.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RouteBadge(r.route, r.co)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("→ " + r.dest.of(lang), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (favourite) Icon(Icons.Filled.Star, null, tint = pal.warning, modifier = Modifier.padding(start = 6.dp).size(16.dp))
+            }
+            val sub = listOfNotNull(subtitle, detail.takeIf { it.isNotBlank() }).joinToString(" · ")
+            if (sub.isNotBlank()) Text(sub, color = pal.subtext, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(8.dp))
+        if (next != null) {
+            val m = Arrivals.minutes(next, now)
+            if (m == 0L) {
+                Text("Due", color = pal.positive, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            } else {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("$m", color = pal.text, fontSize = 32.sp, fontWeight = FontWeight.Light)
+                    Text(" min", color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+                }
+            }
+        } else {
+            Text("—", color = pal.subtext, fontSize = 24.sp, fontWeight = FontWeight.Light)
+        }
+    }
+}

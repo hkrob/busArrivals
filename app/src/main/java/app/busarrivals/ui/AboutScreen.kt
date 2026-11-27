@@ -1,0 +1,193 @@
+package app.busarrivals.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.busarrivals.about.Release
+import app.busarrivals.data.Lang
+import app.busarrivals.data.Settings
+import app.busarrivals.data.ThemeMode
+import app.busarrivals.update.UpdateInfo
+import app.busarrivals.update.UpdateState
+import app.busarrivals.ui.theme.Pal
+
+const val SOURCE_URL = "https://github.com/hkrob/busArrivals"
+const val DATA_URL = "https://data.gov.hk/en-data/dataset/hk-td-tis_21-etakmb"
+
+data class AboutUi(
+    val version: String,
+    val releases: List<Release>,
+    val settings: Settings,
+    val update: UpdateState,
+)
+
+interface AboutActions {
+    fun setTheme(t: ThemeMode)
+    fun setDynamic(v: Boolean)
+    fun setLang(l: Lang)
+    fun setAutoUpdate(v: Boolean)
+    fun checkForUpdate()
+    fun install(info: UpdateInfo)
+    fun allowInstalls()
+    fun open(url: String)
+}
+
+private val features = listOf(
+    "A map of the bus stops around you, on the Lands Department's own map",
+    "Live arrival times for every route at a stop, soonest first",
+    "KMB, Long Win and Citybus, straight from the government's open data",
+    "Favourite stops and buses, with their next times at a glance",
+)
+
+@Composable
+fun AboutContent(ui: AboutUi, actions: AboutActions, header: @Composable () -> Unit) {
+    val pal = Pal.current
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item(key = "#header") { header() }
+        item(key = "#intro") {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Text("Bus Arrivals ${ui.version}", color = pal.subtext, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "When's the next bus? Hong Kong's bus stops on a map, and live arrival times from the operators.",
+                    color = pal.text, fontSize = 19.sp, fontWeight = FontWeight.Light, lineHeight = 26.sp,
+                )
+                Spacer(Modifier.height(12.dp))
+                features.forEach { f ->
+                    Row(Modifier.padding(vertical = 4.dp)) {
+                        Text("•", color = pal.accent, fontSize = 15.sp, modifier = Modifier.width(18.dp))
+                        Text(f, color = pal.subtext, fontSize = 15.sp, lineHeight = 21.sp)
+                    }
+                }
+            }
+        }
+
+        item(key = "#updates") {
+            Header("Updates")
+            UpdateRow(ui.version, ui.update, actions)
+            ToggleRow(
+                "Update automatically",
+                "Check every few hours and download new versions. Android still asks you to confirm the install.",
+                ui.settings.autoUpdate, actions::setAutoUpdate,
+            )
+        }
+
+        item(key = "#settings") {
+            Header("Stop names")
+            Segmented(Lang.entries.map { it.label }, ui.settings.lang.ordinal) { actions.setLang(Lang.entries[it]) }
+            Header("Theme")
+            Segmented(ThemeMode.entries.map { it.label }, ui.settings.theme.ordinal) { actions.setTheme(ThemeMode.entries[it]) }
+            ToggleRow("Material You colours", "Take the accent from your wallpaper", ui.settings.dynamicColor, actions::setDynamic)
+        }
+
+        item(key = "#data") {
+            Header("Data")
+            Text(
+                "Arrival times and stops: KMB/LWB and Citybus real-time ETA data from DATA.GOV.HK. Map: © Lands Department, HKSAR Government. " +
+                    "Times are the operators' estimates and can change.",
+                color = pal.subtext, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+            )
+            LinkRow(Icons.AutoMirrored.Outlined.OpenInNew, "DATA.GOV.HK", "The open data behind the arrival times") { actions.open(DATA_URL) }
+            LinkRow(Icons.AutoMirrored.Outlined.OpenInNew, "github.com/hkrob/busArrivals", "Source code and every release") { actions.open(SOURCE_URL) }
+        }
+
+        item(key = "#new") { Header("What's new") }
+        if (ui.releases.isEmpty()) {
+            item(key = "#none") { Text("No release notes available.", color = pal.subtext, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
+        }
+        items(ui.releases.take(6), key = { it.version }) { r ->
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(r.version, color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    if (r.version == ui.version) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "INSTALLED", color = pal.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(pal.accent.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+                r.items.forEach { i ->
+                    Row(Modifier.padding(top = 4.dp)) {
+                        Text("•", color = pal.subtext, fontSize = 14.sp, modifier = Modifier.width(16.dp))
+                        Text(i, color = pal.subtext, fontSize = 14.sp, lineHeight = 20.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class Quad(val status: String, val label: String, val enabled: Boolean, val action: () -> Unit)
+
+@Composable
+private fun UpdateRow(version: String, state: UpdateState, actions: AboutActions) {
+    val pal = Pal.current
+    val (status, label, enabled, action) = when (state) {
+        UpdateState.Idle -> Quad("Not checked yet", "Check for updates", true) { actions.checkForUpdate() }
+        UpdateState.Checking -> Quad("Checking…", "Checking…", false) {}
+        UpdateState.UpToDate -> Quad("You're on the latest version", "Check again", true) { actions.checkForUpdate() }
+        is UpdateState.Available -> Quad("Version ${state.info.version} is available", "Update to ${state.info.version}", true) { actions.install(state.info) }
+        is UpdateState.NeedsPermission -> Quad("Allow Bus Arrivals to install updates, then come back", "Allow installs", true) { actions.allowInstalls() }
+        is UpdateState.Downloading -> Quad("Downloading ${(state.progress * 100).toInt()}%", "Downloading…", false) {}
+        is UpdateState.Installing -> Quad("Installing ${state.info.version}…", "Installing…", false) {}
+        is UpdateState.Failed -> Quad(state.message, if (state.info != null) "Try again" else "Check again", true) {
+            state.info?.let { actions.install(it) } ?: actions.checkForUpdate()
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+        Text("Bus Arrivals $version", color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(status, color = if (state is UpdateState.Failed) pal.negative else pal.subtext, fontSize = 13.sp)
+        (state as? UpdateState.Available)?.info?.notes?.takeIf { it.isNotBlank() }?.let {
+            Text(it.lines().take(6).joinToString("\n"), color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+        }
+        (state as? UpdateState.Downloading)?.let {
+            Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(pal.key)) {
+                Box(Modifier.fillMaxWidth(it.progress.coerceIn(0f, 1f)).height(4.dp).background(pal.accent))
+            }
+        }
+        val primary = state is UpdateState.Available || state is UpdateState.NeedsPermission || (state as? UpdateState.Failed)?.info != null
+        Box(
+            Modifier.padding(top = 12.dp).clip(RoundedCornerShape(50)).background(if (primary) pal.accent else pal.key)
+                .clickable(enabled = enabled, onClick = action).padding(horizontal = 20.dp, vertical = 12.dp),
+        ) { Text(label, color = if (primary) pal.onAccent else if (enabled) pal.accent else pal.subtext, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+    }
+}
+
+@Composable
+private fun LinkRow(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
+    val pal = Pal.current
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = pal.accent, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = pal.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(sub, color = pal.subtext, fontSize = 13.sp)
+        }
+    }
+}

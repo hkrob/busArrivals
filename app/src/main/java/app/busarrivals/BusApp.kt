@@ -1,0 +1,56 @@
+package app.busarrivals
+
+import android.app.Application
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import app.busarrivals.data.EtaRepository
+import app.busarrivals.data.SettingsStore
+import app.busarrivals.data.StopRepository
+import app.busarrivals.data.source.Http
+import app.busarrivals.update.Updater
+import app.busarrivals.work.Notifier
+import app.busarrivals.work.UpdateWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import java.util.concurrent.TimeUnit
+
+/** Hand-rolled DI, as in robFX: a few singletons don't justify a framework. */
+class AppContainer(context: Context) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val http = Http()
+    val settings = SettingsStore(context)
+    val stops = StopRepository(java.io.File(context.filesDir, "stops"), http, scope)
+    val etas = EtaRepository(http, stops)
+    val updater = Updater(context.applicationContext, settings)
+}
+
+open class BusApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+        Notifier.ensureChannel(this)
+        scheduleBackgroundWork()
+    }
+
+    /** Overridable so tests can start the real activity without a WorkManager. */
+    protected open fun scheduleBackgroundWork() {
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "update",
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<UpdateWorker>(6, TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build(),
+        )
+    }
+}
+
+val Context.container: AppContainer
+    get() = (applicationContext as BusApp).container

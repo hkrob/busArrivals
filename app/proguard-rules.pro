@@ -1,0 +1,7 @@
+-dontwarn org.bouncycastle.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
+-keepattributes *Annotation*, InnerClasses
+-keepclassmembers class app.busarrivals.**$$serializer { *; }
+-keepclassmembers class app.busarrivals.** { *** Companion; }
+-keepclasseswithmembers class app.busarrivals.** { kotlinx.serialization.KSerializer serializer(...); }

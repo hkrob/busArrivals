@@ -1,0 +1,182 @@
+package app.busarrivals.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.busarrivals.Tab
+import app.busarrivals.data.Company
+import app.busarrivals.ui.theme.Pal
+
+/** Operator colours, as on the buses: KMB red, Citybus yellow. */
+fun companyColor(co: Company): Color = when (co) {
+    Company.KMB -> Color(0xFFE3242B)
+    Company.CTB -> Color(0xFFF2B705)
+}
+
+/** robFX's big light titles: the selected tab large, the others smaller and faded. Scrolls on a narrow phone. */
+@Composable
+fun Tabs(selected: Tab, onSelect: (Tab) -> Unit) {
+    val pal = Pal.current
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Tab.entries.forEach { t ->
+            Text(
+                t.title,
+                color = if (t == selected) pal.text else pal.subtext.copy(alpha = 0.7f),
+                fontSize = if (t == selected) 30.sp else 20.sp,
+                fontWeight = FontWeight.Light,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(end = 16.dp).clip(RoundedCornerShape(8.dp))
+                    .semantics { role = Role.Tab; this.selected = t == selected }
+                    .clickable { onSelect(t) },
+            )
+        }
+    }
+}
+
+/** The row above the tabs: a status dot and text on the left, actions on the right. */
+@Composable
+fun TopBar(status: String, statusColor: Color, onRefresh: (() -> Unit)?) {
+    val pal = Pal.current
+    Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(statusColor))
+        Spacer(Modifier.size(8.dp))
+        Text(status, color = pal.subtext, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (onRefresh != null) IconBtn(Icons.Outlined.Refresh, "Refresh", onRefresh, pal.keyText)
+    }
+}
+
+@Composable
+fun IconBtn(icon: ImageVector, desc: String, onClick: () -> Unit, tint: Color) {
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = desc, tint = tint)
+    }
+}
+
+@Composable
+fun Header(text: String, modifier: Modifier = Modifier) {
+    Text(text.uppercase(), color = Pal.current.subtext, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp))
+}
+
+@Composable
+fun SortBar(options: List<String>, selected: Int, onTap: (Int) -> Unit) {
+    val pal = Pal.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("SORT", color = pal.subtext, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, end = 4.dp))
+        options.forEachIndexed { i, label ->
+            val sel = i == selected
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(if (sel) pal.key else Color.Transparent)
+                    .semantics { this.selected = sel }
+                    .clickable { onTap(i) }.padding(horizontal = 12.dp, vertical = 7.dp),
+            ) { Text(label, color = if (sel) pal.accent else pal.subtext, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+/** Segmented control, as robFX's theme picker. */
+@Composable
+fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val pal = Pal.current
+    Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(pal.key).padding(4.dp)) {
+        options.forEachIndexed { i, label ->
+            val sel = i == selected
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (sel) pal.accent else Color.Transparent)
+                    .semantics { this.selected = sel }
+                    .clickable { onSelect(i) }.padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(label, color = if (sel) pal.onAccent else pal.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        }
+    }
+}
+
+@Composable
+fun ToggleRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val pal = Pal.current
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(sub, color = pal.subtext, fontSize = 13.sp)
+        }
+        Switch(
+            checked = checked, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = pal.accent, checkedThumbColor = pal.onAccent, uncheckedTrackColor = pal.key, uncheckedBorderColor = pal.subtext, uncheckedThumbColor = pal.subtext),
+        )
+    }
+}
+
+/** The route number in a pill tinted with the operator's colour. */
+@Composable
+fun RouteBadge(route: String, co: Company, modifier: Modifier = Modifier) {
+    val c = companyColor(co)
+    Box(
+        modifier.widthIn(min = 64.dp).clip(RoundedCornerShape(10.dp)).background(c.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(route, color = Pal.current.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
+    }
+}
+
+/** A small operator tag: "KMB" in red, "CTB" in yellow. */
+@Composable
+fun CompanyTag(co: Company) {
+    val c = companyColor(co)
+    Text(
+        co.short, color = if (co == Company.CTB && !Pal.current.isDark) Color(0xFF8A6A00) else c,
+        fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+fun EmptyState(title: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
+    val pal = Pal.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.Light, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(body, color = pal.subtext, fontSize = 15.sp, textAlign = TextAlign.Center, lineHeight = 21.sp)
+        if (action != null) {
+            Spacer(Modifier.height(20.dp))
+            Box(Modifier.clip(RoundedCornerShape(50)).background(pal.accent).clickable(onClick = onAction).padding(horizontal = 22.dp, vertical = 12.dp)) {
+                Text(action, color = pal.onAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}

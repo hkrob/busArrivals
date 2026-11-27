@@ -1,0 +1,12 @@
+# Bus Arrivals changelog
+
+Newest first. Each "## version" section is used for that version's GitHub release notes
+and for "What's new" on the app's About tab, so write it for people, not for developers.
+
+## 1.0.0
+- Home: a map of the bus stops around you, on the Lands Department's map, with the nearest stops listed underneath. Tap a stop for its next buses; touch and hold to add it to favourites.
+- Bus stop: the stop's name and every route's next arrival, soonest first, refreshed every 30 seconds. Sort by route instead if you prefer.
+- Favourites: your saved stops and buses, with their next times.
+- KMB, Long Win and Citybus, live from the government's open data (DATA.GOV.HK).
+- Stop names in English or Traditional Chinese.
+- Updates itself from GitHub releases.

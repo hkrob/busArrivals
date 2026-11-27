@@ -1,0 +1,256 @@
+package app.busarrivals
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.material3.Text
+import app.busarrivals.about.Release
+import app.busarrivals.data.ArrivalSort
+import app.busarrivals.data.Company
+import app.busarrivals.data.FavRoute
+import app.busarrivals.data.FavStop
+import app.busarrivals.data.Lang
+import app.busarrivals.data.Names
+import app.busarrivals.data.RouteArrivals
+import app.busarrivals.data.Settings
+import app.busarrivals.data.Stop
+import app.busarrivals.data.ThemeMode
+import app.busarrivals.ui.AboutActions
+import app.busarrivals.ui.AboutContent
+import app.busarrivals.ui.AboutUi
+import app.busarrivals.ui.FavouritesActions
+import app.busarrivals.ui.FavouritesContent
+import app.busarrivals.ui.FavouritesUi
+import app.busarrivals.ui.HomeActions
+import app.busarrivals.ui.HomeContent
+import app.busarrivals.ui.HomeUi
+import app.busarrivals.ui.StopActions
+import app.busarrivals.ui.StopContent
+import app.busarrivals.ui.StopUi
+import app.busarrivals.ui.Tabs
+import app.busarrivals.ui.TopBar
+import app.busarrivals.ui.theme.BusTheme
+import app.busarrivals.ui.theme.Pal
+import app.busarrivals.update.UpdateInfo
+import app.busarrivals.update.UpdateState
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Instant
+import java.time.OffsetDateTime
+
+/** Headless renders of each tab with sample data (not live times). Written to app/build/screens/. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = android.app.Application::class, qualifiers = "w412dp-h915dp-port-xxhdpi")
+class ScreensTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val now: Instant = OffsetDateTime.parse("2026-11-27T14:45:00+08:00").toInstant()
+    private fun at(min: Long) = now.plusSeconds(min * 60 + 20)
+
+    private val starFerry = Stop(Company.KMB, "AB12", Names("STAR FERRY BUS TERMINUS", "尖沙咀碼頭巴士總站"), 22.2939, 114.1686)
+    private val exchange = Stop(Company.CTB, "001027", Names("Exchange Square Bus Terminus", "交易廣場巴士總站"), 22.2840, 114.1585)
+    private val nearby = listOf(
+        starFerry to 85.0,
+        Stop(Company.KMB, "AB13", Names("SALISBURY ROAD", "梳士巴利道"), 22.2950, 114.1700) to 160.0,
+        Stop(Company.CTB, "002001", Names("Tsim Sha Tsui East (Mody Road)", "尖東(麼地道)"), 22.2970, 114.1750) to 340.0,
+        Stop(Company.KMB, "AB14", Names("CANTON ROAD", "廣東道"), 22.2960, 114.1690) to 410.0,
+    )
+    private fun row(route: String, dest: String, vararg mins: Long, co: Company = Company.KMB, dir: String = "O", rmk: String = "") =
+        RouteArrivals(co, route, dir, 1, Names(dest, dest), mins.map { at(it) }, Names(rmk, rmk))
+    private val rows = listOf(
+        row("1", "Chuk Yuen Estate", 3, 14, 27),
+        row("2", "Cheung Sha Wan", 0, 9),
+        row("5C", "Tsz Wan Shan (Central)", 7, 19, 31),
+        row("6", "Lai Chi Kok", 12),
+        row("8", "Kowloon Station", 22, 41),
+        row("N216", "Yau Tong", rmk = "Night service from 00:30"),
+    )
+
+    @Composable
+    private fun Header(tab: Tab, status: String) = Column {
+        TopBar(status, Pal.current.positive, onRefresh = if (tab == Tab.Stop || tab == Tab.Favourites) ({}) else null)
+        Tabs(tab) {}
+    }
+
+    private fun shot(name: String) {
+        File("build/screens").mkdirs()
+        rule.onRoot().captureRoboImage("build/screens/$name.png")
+    }
+
+    private val noStop = object : StopActions {
+        val log = mutableListOf<String>()
+        override fun setSort(s: ArrivalSort) { log += "sort $s" }
+        override fun toggleFavStop() { log += "fav stop" }
+        override fun toggleFavRoute(r: RouteArrivals) { log += "fav ${r.route}" }
+        override fun goHome() { log += "home" }
+    }
+
+    @Test fun stopTabListsNextBusFirstAndLongPressFavouritesARoute() {
+        rule.setContent {
+            BusTheme(ThemeMode.Light, false) {
+                Box(Modifier.fillMaxSize().background(Pal.current.bg)) {
+                    StopContent(
+                        StopUi(starFerry, Lang.En, StopArrivals(rows, now), ArrivalSort.Next, now, isFavourite = true,
+                            favRouteKeys = setOf(rows[2].favKey(starFerry.key)), distance = 85.0),
+                        noStop,
+                    ) { Header(Tab.Stop, "Live · updated 14:45:00") }
+                }
+            }
+        }
+        rule.onNodeWithText("STAR FERRY BUS TERMINUS").assertExists()
+        shot("stop")
+        rule.onNodeWithText("→ Lai Chi Kok").performTouchInput { longClick() }
+        rule.onNodeWithText("Route").performClick()
+        assertEquals(listOf("fav 6", "sort Route"), noStop.log)
+    }
+
+    @Test fun stopTabDark() {
+        rule.setContent {
+            BusTheme(ThemeMode.Amoled, false) {
+                Box(Modifier.fillMaxSize().background(Pal.current.bg)) {
+                    StopContent(
+                        StopUi(exchange, Lang.Tc, StopArrivals(listOf(row("1", "跑馬地 (上)", 2, 18, co = Company.CTB), row("10", "北角碼頭", 6, co = Company.CTB)), now),
+                            ArrivalSort.Next, now, false, emptySet(), null),
+                        noStop,
+                    ) { Header(Tab.Stop, "Live · updated 14:45:00") }
+                }
+            }
+        }
+        rule.onNodeWithText("交易廣場巴士總站").assertExists()
+        shot("stop_dark_tc")
+    }
+
+    @Test fun stopTabWithNoStopPointsToTheMap() {
+        rule.setContent {
+            BusTheme(ThemeMode.Light, false) {
+                StopContent(StopUi(null, Lang.En, StopArrivals(), ArrivalSort.Next, now, false, emptySet(), null), noStop) { Header(Tab.Stop, "") }
+            }
+        }
+        rule.onNodeWithText("Open the map").performClick()
+        assertEquals(listOf("home"), noStop.log)
+    }
+
+    @Test fun homeTabWithNearbyStops() {
+        val log = mutableListOf<String>()
+        rule.setContent {
+            BusTheme(ThemeMode.Light, false) {
+                Box(Modifier.fillMaxSize().background(Pal.current.bg)) {
+                    HomeContent(
+                        HomeUi(nearby, fromUser = true, favKeys = setOf(starFerry.key), lang = Lang.En, zoomedOut = false, hasLocation = true, loadingStops = false),
+                        object : HomeActions {
+                            override fun open(s: Stop) { log += "open ${s.id}" }
+                            override fun toggleFavourite(s: Stop) { log += "fav ${s.id}" }
+                            override fun locate() { log += "locate" }
+                        },
+                        { Header(Tab.Home, "6,712 stops · KMB + Citybus") },
+                    ) { mod ->
+                        // The real map needs network tiles; a placeholder stands in headlessly.
+                        Box(mod.background(Color(0xFFDDE5EC)), contentAlignment = Alignment.Center) { Text("map", color = Color.Gray) }
+                    }
+                }
+            }
+        }
+        shot("home")
+        rule.onNodeWithText("SALISBURY ROAD").performClick()
+        rule.onNodeWithText("CANTON ROAD").performTouchInput { longClick() }
+        assertEquals(listOf("open AB13", "fav AB14"), log)
+    }
+
+    @Test fun favouritesTab() {
+        val fs = FavStop.of(starFerry)
+        val fx = FavStop.of(exchange)
+        val favRoute = FavRoute(Company.KMB, "5C", "O", 1, Names("Tsz Wan Shan (Central)", ""), fs)
+        val log = mutableListOf<String>()
+        rule.setContent {
+            BusTheme(ThemeMode.Light, false) {
+                Box(Modifier.fillMaxSize().background(Pal.current.bg)) {
+                    FavouritesContent(
+                        FavouritesUi(listOf(fs, fx), listOf(favRoute), mapOf(fs.key to StopArrivals(rows, now)), Lang.En, now),
+                        object : FavouritesActions {
+                            override fun openStop(s: FavStop) { log += "open ${s.id}" }
+                            override fun removeStop(s: FavStop) { log += "remove ${s.id}" }
+                            override fun removeRoute(r: FavRoute) { log += "remove ${r.route}" }
+                            override fun goHome() {}
+                        },
+                    ) { Header(Tab.Favourites, "2 stops · 1 buses") }
+                }
+            }
+        }
+        shot("favourites")
+        rule.onNodeWithText("at STAR FERRY BUS TERMINUS", substring = true).assertExists()
+        rule.onNodeWithText("Exchange Square Bus Terminus").performClick()
+        rule.onNodeWithText("→ Tsz Wan Shan (Central)").performTouchInput { longClick() }
+        assertEquals(listOf("open 001027", "remove 5C"), log)
+    }
+
+    @Test fun favouritesEmpty() {
+        rule.setContent {
+            BusTheme(ThemeMode.Dark, false) {
+                Box(Modifier.fillMaxSize().background(Pal.current.bg)) {
+                    FavouritesContent(FavouritesUi(emptyList(), emptyList(), emptyMap(), Lang.En, now), object : FavouritesActions {
+                        override fun openStop(s: FavStop) {}
+                        override fun removeStop(s: FavStop) {}
+                        override fun removeRoute(r: FavRoute) {}
+                        override fun goHome() {}
+                    }) { Header(Tab.Favourites, "0 stops · 0 buses") }
+                }
+            }
+        }
+        rule.onNodeWithText("No favourites yet").assertExists()
+        shot("favourites_empty_dark")
+    }
+
+    @Test fun aboutTabHasUpdatesSettingsAndChanges() {
+        val log = mutableListOf<String>()
+        val info = UpdateInfo("1.0.1", "https://github.com/hkrob/busArrivals/releases/download/v1.0.1/busArrivals-1.0.1.apk", 1, null, "- Faster map")
+        rule.setContent {
+            BusTheme(ThemeMode.Light, false) {
+                Box(Modifier.fillMaxSize().background(Pal.current.bg)) {
+                    AboutContent(
+                        AboutUi("1.0.0", listOf(Release("1.0.0", listOf("First release"))), Settings(), UpdateState.Available(info)),
+                        object : AboutActions {
+                            override fun setTheme(t: ThemeMode) { log += "theme $t" }
+                            override fun setDynamic(v: Boolean) {}
+                            override fun setLang(l: Lang) { log += "lang $l" }
+                            override fun setAutoUpdate(v: Boolean) { log += "auto $v" }
+                            override fun checkForUpdate() { log += "check" }
+                            override fun install(info: UpdateInfo) { log += "install ${info.version}" }
+                            override fun allowInstalls() {}
+                            override fun open(url: String) { log += url }
+                        },
+                    ) { Header(Tab.About, "Version 1.0.0") }
+                }
+            }
+        }
+        shot("about")
+        rule.onNodeWithText("Update to 1.0.1").performClick()
+        rule.onNodeWithText("Update automatically").performClick()
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("繁體中文"))
+        rule.onNodeWithText("繁體中文").performClick()
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("INSTALLED"))
+        shot("about_more")
+        assertEquals(listOf("install 1.0.1", "auto false", "lang Tc"), log)
+    }
+}

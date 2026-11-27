@@ -1,0 +1,244 @@
+package app.busarrivals
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.busarrivals.data.ArrivalSort
+import app.busarrivals.data.Arrivals
+import app.busarrivals.data.FavRoute
+import app.busarrivals.data.Geo
+import app.busarrivals.ui.HkMap
+import app.busarrivals.ui.MapCamera
+import app.busarrivals.ui.MapMove
+import app.busarrivals.data.FavStop
+import app.busarrivals.data.Lang
+import app.busarrivals.data.LatLon
+import app.busarrivals.data.RouteArrivals
+import app.busarrivals.data.Settings
+import app.busarrivals.data.Stop
+import app.busarrivals.data.ThemeMode
+import app.busarrivals.update.UpdateInfo
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.time.Instant
+
+enum class Tab(val title: String) { Home("Home"), Stop("Bus stop"), Favourites("Favourites"), About("About") }
+
+/** Arrivals for one stop, as the Stop tab (and each favourite) shows them. */
+data class StopArrivals(
+    val rows: List<RouteArrivals> = emptyList(),
+    /** When these times were fetched; null before the first answer. */
+    val updatedAt: Instant? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+)
+
+class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app) {
+    private val c = app.container
+
+    val settings: StateFlow<Settings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, initial)
+    val stops = c.stops.stops
+    val indexState = c.stops.indexState
+    val kmbError = c.stops.kmbError
+    val favStops: StateFlow<List<FavStop>> = c.settings.favStops.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val favRoutes: StateFlow<List<FavRoute>> = c.settings.favRoutes.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val updateState = c.updater.state
+    val currentVersion: String = c.updater.currentVersion
+
+    private val _tab = MutableStateFlow(Tab.Home)
+    val tab: StateFlow<Tab> = _tab.asStateFlow()
+
+    private val _stop = MutableStateFlow<Stop?>(null)
+    val stop: StateFlow<Stop?> = _stop.asStateFlow()
+
+    private val _arrivals = MutableStateFlow(StopArrivals())
+    val arrivals: StateFlow<StopArrivals> = _arrivals.asStateFlow()
+
+    /** Live times for each favourite stop, keyed by [FavStop.key]. Favourite buses read from the same answers. */
+    private val _favArrivals = MutableStateFlow<Map<String, StopArrivals>>(emptyMap())
+    val favArrivals: StateFlow<Map<String, StopArrivals>> = _favArrivals.asStateFlow()
+
+    /** Where the map is, kept across tab switches (the map view itself is rebuilt). */
+    private val _camera = MutableStateFlow(MapCamera(Geo.DEFAULT, HkMap.DEFAULT_ZOOM))
+    val camera: StateFlow<MapCamera> = _camera.asStateFlow()
+    private val _move = MutableStateFlow<MapMove?>(null)
+    val move: StateFlow<MapMove?> = _move.asStateFlow()
+    private var moves = 0
+    /** Until the user pans, the first location fix recentres the map on them. */
+    private var centredOnUser = false
+
+    fun setCamera(c: MapCamera) { _camera.value = c }
+
+    fun moveTo(p: LatLon, zoom: Double? = null) {
+        _camera.value = MapCamera(p, zoom ?: _camera.value.zoom)
+        _move.value = MapMove(++moves, p, zoom)
+    }
+
+    private val _location = MutableStateFlow<LatLon?>(null)
+    val location: StateFlow<LatLon?> = _location.asStateFlow()
+
+    /** Ticks so "3 min" counts down between refreshes. */
+    private val _now = MutableStateFlow(Instant.now())
+    val now: StateFlow<Instant> = _now.asStateFlow()
+
+    /** A short confirmation ("Added to favourites"), shown once. */
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    private var foreground = false
+    private var poll: Job? = null
+
+    init {
+        c.stops.start()
+        viewModelScope.launch { c.settings.stop.first()?.let { if (_stop.value == null) _stop.value = it } }
+        viewModelScope.launch { if (System.currentTimeMillis() - c.settings.lastUpdateCheck() > 3 * 3_600_000L) autoCheck() }
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(c.settings.favStops, c.settings.favRoutes) { a, b -> a.size to b.size }
+                .drop(1)
+                .collect { if (_tab.value == Tab.Favourites) refreshFavourites() }
+        }
+        viewModelScope.launch {
+            while (isActive) {
+                _now.value = Instant.now()
+                delay(10_000)
+            }
+        }
+    }
+
+    private suspend fun autoCheck() {
+        val info = c.updater.check() ?: return
+        val canInstall = android.os.Build.VERSION.SDK_INT < 26 || getApplication<Application>().packageManager.canRequestPackageInstalls()
+        if (settings.value.autoUpdate && canInstall) c.updater.downloadAndInstall(info)
+    }
+
+    fun selectTab(t: Tab) {
+        _tab.value = t
+        restartPolling()
+    }
+
+    fun setForeground(v: Boolean) {
+        foreground = v
+        restartPolling()
+    }
+
+    /** A fix outside Hong Kong is ignored: nearby stops would be meaningless. */
+    fun setLocation(p: LatLon?, recentre: Boolean = false) {
+        if (p == null || !Geo.inHongKong(p)) {
+            if (recentre) _message.value = "You seem to be outside Hong Kong, so the map stays on Central"
+            return
+        }
+        _location.value = p
+        if (recentre || !centredOnUser) {
+            centredOnUser = true
+            moveTo(p, if (recentre) HkMap.DEFAULT_ZOOM else null)
+        }
+    }
+
+    fun openStop(s: Stop) {
+        if (_stop.value?.key != s.key) _arrivals.value = StopArrivals(loading = true)
+        _stop.value = s
+        viewModelScope.launch { c.settings.setStop(s) }
+        selectTab(Tab.Stop)
+    }
+
+    /** Refreshes whatever the current tab shows, every 30 s, only while the app is on screen. */
+    private fun restartPolling() {
+        poll?.cancel()
+        if (!foreground) return
+        poll = viewModelScope.launch {
+            while (isActive) {
+                when (_tab.value) {
+                    Tab.Stop -> refreshStop()
+                    Tab.Favourites -> refreshFavourites()
+                    else -> return@launch
+                }
+                delay(REFRESH_MS)
+            }
+        }
+    }
+
+    fun refresh() = viewModelScope.launch {
+        when (_tab.value) {
+            Tab.Stop -> refreshStop()
+            Tab.Favourites -> refreshFavourites()
+            else -> { c.stops.refreshKmb(force = true) }
+        }
+    }
+
+    private suspend fun load(s: Stop, previous: StopArrivals): StopArrivals = try {
+        val etas = c.etas.arrivals(s)
+        val now = Instant.now()
+        _now.value = now
+        StopArrivals(Arrivals.group(etas, now), now, loading = false, error = null)
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        // Keep the last good times on screen; just say they couldn't be refreshed.
+        previous.copy(loading = false, error = "Couldn't refresh. Check your connection.")
+    }
+
+    private suspend fun refreshStop() {
+        val s = _stop.value ?: return
+        _arrivals.update { it.copy(loading = true) }
+        val result = load(s, _arrivals.value)
+        if (_stop.value?.key == s.key) _arrivals.value = result
+    }
+
+    private suspend fun refreshFavourites() {
+        // A favourite bus needs its stop's times too, so fetch each stop once.
+        val wanted = (favStops.value.map { it } + favRoutes.value.map { it.stop }).distinctBy { it.key }
+        _favArrivals.update { m -> m.filterKeys { k -> wanted.any { it.key == k } }.mapValues { it.value.copy(loading = true) } }
+        kotlinx.coroutines.coroutineScope {
+            wanted.forEach { f ->
+                launch {
+                    val r = load(f.toStop(), _favArrivals.value[f.key] ?: StopArrivals())
+                    _favArrivals.update { it + (f.key to r) }
+                }
+            }
+        }
+    }
+
+    fun setSort(s: ArrivalSort) = viewModelScope.launch { c.settings.setSort(s) }
+
+    fun toggleFavStop(s: Stop) = viewModelScope.launch {
+        val added = c.settings.toggleFavStop(FavStop.of(s))
+        _message.value = if (added) "Added ${s.name.of(settings.value.lang)} to favourites" else "Removed ${s.name.of(settings.value.lang)} from favourites"
+    }
+
+    fun toggleFavRoute(s: Stop, r: RouteArrivals) = viewModelScope.launch {
+        val added = c.settings.toggleFavRoute(FavRoute(r.co, r.route, r.dir, r.serviceType, r.dest, FavStop.of(s)))
+        _message.value = if (added) "Added route ${r.route} to favourites" else "Removed route ${r.route} from favourites"
+    }
+
+    fun removeFavRoute(f: FavRoute) = viewModelScope.launch {
+        c.settings.toggleFavRoute(f)
+        _message.value = "Removed route ${f.route} from favourites"
+    }
+
+    fun messageShown() { _message.value = null }
+
+    fun retryStops() = viewModelScope.launch {
+        launch { c.stops.refreshKmb(force = true) }
+        launch { c.stops.buildCtbIndex(force = false) }
+    }
+
+    fun setTheme(v: ThemeMode) = viewModelScope.launch { c.settings.setTheme(v) }
+    fun setDynamic(v: Boolean) = viewModelScope.launch { c.settings.setDynamic(v) }
+    fun setLang(v: Lang) = viewModelScope.launch { c.settings.setLang(v) }
+    fun setAutoUpdate(v: Boolean) = viewModelScope.launch { c.settings.setAutoUpdate(v) }
+    fun checkForUpdate() { viewModelScope.launch { c.updater.check() } }
+    fun installUpdate(info: UpdateInfo) { viewModelScope.launch { c.updater.downloadAndInstall(info) } }
+
+    companion object {
+        const val REFRESH_MS = 30_000L
+    }
+}

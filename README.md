@@ -1,0 +1,39 @@
+# Bus Arrivals
+
+When's the next bus? Hong Kong's bus stops on a map, and live arrival times for KMB, Long Win and Citybus. Android (Compose, Material 3, compile and target SDK 37), in the same style as [robFX](https://github.com/hkrob/robFX).
+
+<p align="center">
+  <img src="docs/screenshots/map-emulator.png" width="19%" alt="Home: map of nearby stops (emulator, live data)">
+  <img src="docs/screenshots/stop.png" width="19%" alt="Bus stop: next arrivals">
+  <img src="docs/screenshots/favourites.png" width="19%" alt="Favourites">
+  <img src="docs/screenshots/about.png" width="19%" alt="About, updates and settings">
+</p>
+
+<sub>The first screenshot is from an emulator with live data; the others are headless renders from the test suite with sample data.</sub>
+
+## Tabs
+
+- **Home**: the Lands Department map with nearby stops (red KMB/LWB, yellow Citybus) and the nearest stops listed underneath. Tap a stop for its arrivals; touch and hold to add it to favourites. Uses your location if you allow it, otherwise starts in Central.
+- **Bus stop**: the stop's name, then each route's next bus in minutes, soonest first (or by route). Refreshes every 30 s while on screen. Touch and hold a route to save it as a favourite bus.
+- **Favourites**: saved buses and stops with their next times. Touch and hold to remove.
+- **About**: updates (including automatic updates), stop-name language (English / 繁體中文), theme, data credits, what's new.
+
+## Data
+
+Everything comes from Hong Kong Government open data, straight from the phone, with no API keys:
+
+- KMB/LWB ETA: `https://data.etabus.gov.hk/v1/transport/kmb/` (all stops in one call, arrivals per stop in one call).
+- Citybus ETA: `https://rt.data.gov.hk/v2/transport/citybus/`. Citybus has no "all stops" list, so on first launch the app builds one from route → route-stop → stop (about 3,300 small requests, roughly 30–60 s in the background) and keeps it for a week. KMB stops work while it builds.
+- Map tiles: Lands Department `https://mapapi.geodata.gov.hk/` base map plus an English or Chinese label layer.
+
+## Updates
+
+The app updates itself from this repo's GitHub releases, the same way robFX does: it checks on launch (at most every 3 hours) and every 6 hours in the background, downloads automatically if "Update automatically" is on, checks the APK's SHA-256, package and version, and hands it to Android's installer. Android asks once to allow installs from the app.
+
+## Build and test
+
+`ANDROID_HOME=... ./gradlew :app:assembleDebug`. Tests (parsers against captured feed responses, arrival grouping, the Citybus index against a fake network, screenshot renders into `app/build/screens/`): `./gradlew :app:testDebugUnitTest`.
+
+## Releasing
+
+`.github/workflows/release.yml` builds the signed APK and publishes a release when a new version lands on `main`: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a `## <version>` section to `changelog/CHANGELOG.md` (a test fails the build without it), and push. It needs the repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`, and refuses to publish an APK not signed by the certificate pinned in the workflow.
