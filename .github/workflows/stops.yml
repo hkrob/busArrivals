@@ -44,6 +44,9 @@ jobs:
             echo "::notice::R2 secrets are not set yet; built and checked the list but did not upload it."
             exit 0
           fi
+          # The R2 token page shows several values; only these two shapes are the S3 keys.
+          [ ${#AWS_ACCESS_KEY_ID} -eq 32 ] || { echo "::error::R2_ACCESS_KEY_ID is ${#AWS_ACCESS_KEY_ID} characters; the R2 'Access Key ID' is 32 (not the 'Token value')."; exit 1; }
+          [ ${#AWS_SECRET_ACCESS_KEY} -eq 64 ] || { echo "::error::R2_SECRET_ACCESS_KEY is ${#AWS_SECRET_ACCESS_KEY} characters; the R2 'Secret Access Key' is 64."; exit 1; }
           aws s3 cp stops-v1.json.gz s3://busarrivals/stops-v1.json.gz \
             --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
             --content-type application/gzip \
