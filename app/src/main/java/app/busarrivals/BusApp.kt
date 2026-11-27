@@ -26,6 +26,7 @@ class AppContainer(context: Context) {
     val settings = SettingsStore(context)
     val stops = StopRepository(java.io.File(context.filesDir, "stops"), http, scope)
     val etas = EtaRepository(http, stops)
+    val routes = app.busarrivals.data.RouteRepository(http, stops)
     val updater = Updater(context.applicationContext, settings)
 }
 

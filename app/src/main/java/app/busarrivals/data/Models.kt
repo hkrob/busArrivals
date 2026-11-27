@@ -48,6 +48,8 @@ data class Eta(
     val eta: Instant?,
     val remark: Names,
     val seq: Int,
+    /** The stop's position along the route (1 = first stop). Only the route-wide feeds give it. */
+    val stopSeq: Int = 0,
 )
 
 /** A route at a stop, with its upcoming times. What the Stop tab shows as a row. */

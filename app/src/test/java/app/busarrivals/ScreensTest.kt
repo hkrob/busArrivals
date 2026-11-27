@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.material3.Text
 import app.busarrivals.about.Release
 import app.busarrivals.data.ArrivalSort
+import app.busarrivals.BusDetail
 import app.busarrivals.data.Company
 import app.busarrivals.data.FavRoute
 import app.busarrivals.data.FavStop
@@ -104,6 +105,7 @@ class ScreensTest {
         override fun setSort(s: ArrivalSort) { log += "sort $s" }
         override fun toggleFavStop() { log += "fav stop" }
         override fun toggleFavRoute(r: RouteArrivals) { log += "fav ${r.route}" }
+        override fun openBus(r: RouteArrivals) { log += "bus ${r.route}" }
         override fun goHome() { log += "home" }
     }
 
@@ -123,7 +125,8 @@ class ScreensTest {
         shot("stop")
         rule.onNodeWithText("→ Lai Chi Kok").performTouchInput { longClick() }
         rule.onNodeWithText("Route").performClick()
-        assertEquals(listOf("fav 6", "sort Route"), noStop.log)
+        rule.onNodeWithText("\u2192 Chuk Yuen Estate").performClick()
+        assertEquals(listOf("fav 6", "sort Route", "bus 1"), noStop.log)
     }
 
     @Test fun stopTabDark() {
@@ -190,6 +193,7 @@ class ScreensTest {
                         FavouritesUi(listOf(fs, fx), listOf(favRoute), mapOf(fs.key to StopArrivals(rows, now)), Lang.En, now),
                         object : FavouritesActions {
                             override fun openStop(s: FavStop) { log += "open ${s.id}" }
+                            override fun openBus(f: FavRoute, r: RouteArrivals) { log += "bus ${f.route}" }
                             override fun removeStop(s: FavStop) { log += "remove ${s.id}" }
                             override fun removeRoute(r: FavRoute) { log += "remove ${r.route}" }
                             override fun goHome() {}
@@ -211,6 +215,7 @@ class ScreensTest {
                 Box(Modifier.fillMaxSize().background(Pal.current.bg)) {
                     FavouritesContent(FavouritesUi(emptyList(), emptyList(), emptyMap(), Lang.En, now), object : FavouritesActions {
                         override fun openStop(s: FavStop) {}
+                        override fun openBus(f: FavRoute, r: RouteArrivals) {}
                         override fun removeStop(s: FavStop) {}
                         override fun removeRoute(r: FavRoute) {}
                         override fun goHome() {}
@@ -252,5 +257,36 @@ class ScreensTest {
         rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("INSTALLED"))
         shot("about_more")
         assertEquals(listOf("install 1.0.1", "auto false", "lang Tc"), log)
+    }
+
+    @Test fun busDetailShowsNextArrivalsThenTheRouteWithTheBusOnIt() {
+        val names = listOf("Chuk Yuen Estate Bus Terminus", "Wing Yuen House", "Lion Rock Road", "Wang Tau Hom", "Lok Fu Place", "Junction Road",
+            "Kowloon City Plaza", "Ma Tau Chung Road", "To Kwa Wan Market", "Hung Hom Station", "Salisbury Road", "Star Ferry")
+        val ids = names.indices.map { "K$it" }
+        val mins = listOf(15L, 17L, 19L, 21L, 1L, 3L, 5L, 6L, 8L, 11L, 14L, 16L)
+        val line = app.busarrivals.data.RouteTrack.build(ids, { Names(names[ids.indexOf(it)], "") }, mins.withIndex().associate { (i, m) -> i + 1 to listOf(at(m)) }, "K9", now)
+        val log = mutableListOf<String>()
+        rule.setContent {
+            BusTheme(ThemeMode.Light, false) {
+                Box(Modifier.fillMaxSize().background(Pal.current.bg)) {
+                    app.busarrivals.ui.BusContent(
+                        app.busarrivals.ui.BusUi(BusDetail(starFerry.copy(id = "K9", name = Names("HUNG HOM STATION", "")), row("1", "Star Ferry", 11, 26, 41), line, loading = false, updatedAt = now), Lang.En, now, favourite = false),
+                        object : app.busarrivals.ui.BusActions {
+                            override fun back() { log += "back" }
+                            override fun refresh() {}
+                            override fun toggleFavourite() { log += "fav" }
+                        },
+                    )
+                }
+            }
+        }
+        shot("bus")
+        rule.onNodeWithText("bus approaching Lok Fu Place", substring = true).assertExists()
+        rule.onNodeWithText("YOUR STOP").assertExists()
+        assertEquals(4, line.busBefore)
+        // Two passed stops stay; the other two fold into a row that opens them.
+        rule.onNodeWithText("Chuk Yuen Estate Bus Terminus").assertDoesNotExist()
+        rule.onNodeWithText("Show 2 earlier stops the bus has passed").performClick()
+        rule.onNodeWithText("Chuk Yuen Estate Bus Terminus").assertExists()
     }
 }

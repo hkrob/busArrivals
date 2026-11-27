@@ -45,6 +45,7 @@ data class FavouritesUi(
 
 interface FavouritesActions {
     fun openStop(s: FavStop)
+    fun openBus(f: FavRoute, r: RouteArrivals)
     fun removeStop(s: FavStop)
     fun removeRoute(r: FavRoute)
     fun goHome()
@@ -77,7 +78,7 @@ fun FavouritesContent(ui: FavouritesUi, actions: FavouritesActions, header: @Com
             items(rows, key = { "r" + it.first.key }) { (f, r) ->
                 ArrivalRow(
                     r, ui.lang, ui.now, favourite = false,
-                    onClick = { actions.openStop(f.stop) },
+                    onClick = { actions.openBus(f, r) },
                     onLongPress = { actions.removeRoute(f) },
                     subtitle = "at " + f.stop.name.of(ui.lang),
                 )

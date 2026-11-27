@@ -22,6 +22,8 @@ object Feeds {
 
     fun kmbStops() = "$KMB/stop"
     fun kmbStopEta(stopId: String) = "$KMB/stop-eta/$stopId"
+    fun kmbRouteStops(route: String, inbound: Boolean, serviceType: Int) = "$KMB/route-stop/$route/${if (inbound) "inbound" else "outbound"}/$serviceType"
+    fun kmbRouteEta(route: String, serviceType: Int) = "$KMB/route-eta/$route/$serviceType"
     fun ctbRoutes() = "$CTB/route/CTB"
     fun ctbRouteStops(route: String, inbound: Boolean) = "$CTB/route-stop/CTB/$route/${if (inbound) "inbound" else "outbound"}"
     fun ctbStop(stopId: String) = "$CTB/stop/$stopId"
@@ -64,7 +66,14 @@ object Feeds {
         eta = time(o.str("eta")),
         remark = Names(o.str("rmk_en").trim(), o.str("rmk_tc").trim()),
         seq = o.int("eta_seq") ?: 0,
+        stopSeq = o.int("seq") ?: 0,
     )
+
+    /** Stop ids along a KMB route variant, in order. Same shape as Citybus's route-stop. */
+    fun parseKmbRouteStops(body: String): List<String> = parseCtbRouteStops(body)
+
+    /** Every stop's upcoming times for a whole KMB route (both directions); [Eta.stopSeq] says which stop. */
+    fun parseKmbRouteEta(body: String): List<Eta> = parseKmbEta(body)
 
     fun parseKmbEta(body: String): List<Eta> = dataArray(body).map { etaOf(Company.KMB, it) }.filter { it.route.isNotBlank() }
 

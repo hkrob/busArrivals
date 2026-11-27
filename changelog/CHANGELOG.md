@@ -1,6 +1,9 @@
 # Bus Arrivals changelog
 
-Newest first. Each "## version" section is used for that version's GitHub release notes
+Newest first. Each "## Unreleased
+- Tap a bus to open its own page: the next three arrivals at your stop, then the whole route. Stops the bus has already passed are greyed out, the bus is shown where it is now, and every stop still to come has its time.
+
+## version" section is used for that version's GitHub release notes
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 
 ## 1.1.0

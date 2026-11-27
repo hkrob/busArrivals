@@ -19,6 +19,7 @@ import app.busarrivals.data.Stop
 import app.busarrivals.data.ThemeMode
 import app.busarrivals.update.UpdateInfo
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +42,16 @@ data class StopArrivals(
     val updatedAt: Instant? = null,
     val loading: Boolean = false,
     val error: String? = null,
+)
+
+/** The bus detail page: one route at one stop, its next times, and where the bus is along the route. */
+data class BusDetail(
+    val stop: Stop,
+    val row: RouteArrivals,
+    val line: app.busarrivals.data.RouteLine? = null,
+    val loading: Boolean = true,
+    val error: String? = null,
+    val updatedAt: Instant? = null,
 )
 
 class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app) {
@@ -95,6 +106,42 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    private val _bus = MutableStateFlow<BusDetail?>(null)
+    val bus: StateFlow<BusDetail?> = _bus.asStateFlow()
+
+    fun openBus(s: Stop, r: RouteArrivals) {
+        _bus.value = BusDetail(s, r)
+        restartPolling()
+    }
+
+    fun closeBus() {
+        _bus.value = null
+        restartPolling()
+    }
+
+    private suspend fun refreshBus() {
+        val d = _bus.value ?: return
+        _bus.update { it?.copy(loading = true) }
+        val result = try {
+            kotlinx.coroutines.coroutineScope {
+                val times = async { c.etas.arrivals(d.stop, d.row.route) }
+                val line = async { runCatching { c.routes.line(d.row.co, d.row.route, d.row.dir, d.row.serviceType, d.stop.id) }.getOrNull() }
+                val now = Instant.now()
+                _now.value = now
+                val row = Arrivals.group(times.await(), now).firstOrNull { it.co == d.row.co && it.route == d.row.route && it.dir == d.row.dir && it.serviceType == d.row.serviceType }
+                    ?: d.row.copy(times = emptyList())
+                val l = line.await()
+                d.copy(row = row, line = l ?: d.line, loading = false, updatedAt = now,
+                    error = if (l == null && d.line == null) "Couldn't load the route" else null)
+            }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            d.copy(loading = false, error = "Couldn't refresh. Check your connection.")
+        }
+        // Only if the same bus is still open.
+        _bus.update { cur -> if (cur != null && cur.stop.key == d.stop.key && cur.row.favKey(cur.stop.key) == d.row.favKey(d.stop.key)) result else cur }
+    }
+
     private var foreground = false
     private var poll: Job? = null
 
@@ -122,6 +169,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     }
 
     fun selectTab(t: Tab) {
+        _bus.value = null
         _tab.value = t
         restartPolling()
     }
@@ -157,6 +205,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         if (!foreground) return
         poll = viewModelScope.launch {
             while (isActive) {
+                if (_bus.value != null) { refreshBus(); delay(REFRESH_MS); continue }
                 when (_tab.value) {
                     Tab.Stop -> refreshStop()
                     Tab.Favourites -> refreshFavourites()
@@ -168,6 +217,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     }
 
     fun refresh() = viewModelScope.launch {
+        if (_bus.value != null) { refreshBus(); return@launch }
         when (_tab.value) {
             Tab.Stop -> refreshStop()
             Tab.Favourites -> refreshFavourites()

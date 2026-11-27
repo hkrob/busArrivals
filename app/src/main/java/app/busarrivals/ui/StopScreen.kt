@@ -60,6 +60,7 @@ interface StopActions {
     fun setSort(s: ArrivalSort)
     fun toggleFavStop()
     fun toggleFavRoute(r: RouteArrivals)
+    fun openBus(r: RouteArrivals)
     fun goHome()
 }
 
@@ -123,11 +124,11 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
             }
         }
         items(rows, key = { "${it.co}:${it.route}:${it.dir}:${it.serviceType}" }) { r ->
-            ArrivalRow(r, ui.lang, ui.now, favourite = r.favKey(stop.key) in ui.favRouteKeys, onLongPress = { actions.toggleFavRoute(r) })
+            ArrivalRow(r, ui.lang, ui.now, favourite = r.favKey(stop.key) in ui.favRouteKeys, onClick = { actions.openBus(r) }, onLongPress = { actions.toggleFavRoute(r) })
             HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
         }
         if (rows.isNotEmpty()) item(key = "#hint") {
-            Text("Touch and hold a bus to add it to favourites.", color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+            Text("Tap a bus for its route. Touch and hold to add it to favourites.", color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
         }
     }
 }

@@ -173,12 +173,28 @@ class MainActivity : ComponentActivity() {
 
             BusTheme(settings.theme, settings.dynamicColor) {
                 val tab by vm.tab.collectAsState()
-                // Back steps towards Home before it leaves the app.
-                BackHandler(enabled = tab != Tab.Home) { vm.selectTab(Tab.Home) }
+                val bus by vm.bus.collectAsState()
+                // Back closes the bus page, then steps towards Home before it leaves the app.
+                BackHandler(enabled = tab != Tab.Home || bus != null) { if (bus != null) vm.closeBus() else vm.selectTab(Tab.Home) }
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Pal.current.bg), contentAlignment = Alignment.TopCenter) {
                     val landscape = maxWidth > maxHeight
                     Box(Modifier.fillMaxHeight().widthIn(max = if (landscape) 1000.dp else 640.dp).fillMaxWidth().statusBarsPadding().navigationBarsPadding()) {
-                        Screens(tab, dark, askLocation = { recentreAfterGrant[0] = true; askLocation() })
+                        val openBus = bus
+                        if (openBus != null) {
+                            val favRoutes by vm.favRoutes.collectAsState()
+                            val settings by vm.settings.collectAsState()
+                            val now by vm.now.collectAsState()
+                            app.busarrivals.ui.BusContent(
+                                app.busarrivals.ui.BusUi(openBus, settings.lang, now, favRoutes.any { it.key == openBus.row.favKey(openBus.stop.key) }),
+                                object : app.busarrivals.ui.BusActions {
+                                    override fun back() = vm.closeBus()
+                                    override fun refresh() { vm.refresh() }
+                                    override fun toggleFavourite() { vm.toggleFavRoute(openBus.stop, openBus.row) }
+                                },
+                            )
+                        } else {
+                            Screens(tab, dark, askLocation = { recentreAfterGrant[0] = true; askLocation() })
+                        }
                     }
                 }
             }
@@ -265,6 +281,7 @@ class MainActivity : ComponentActivity() {
                         override fun setSort(s: ArrivalSort) { vm.setSort(s) }
                         override fun toggleFavStop() { stop?.let { vm.toggleFavStop(it) } }
                         override fun toggleFavRoute(r: RouteArrivals) { stop?.let { vm.toggleFavRoute(it, r) } }
+                        override fun openBus(r: RouteArrivals) { stop?.let { vm.openBus(it, r) } }
                         override fun goHome() = vm.selectTab(Tab.Home)
                     },
                     header,
@@ -276,6 +293,7 @@ class MainActivity : ComponentActivity() {
                     FavouritesUi(favStops, favRoutes, favArrivals, lang, now),
                     object : FavouritesActions {
                         override fun openStop(s: FavStop) = vm.openStop(s.toStop())
+                        override fun openBus(f: FavRoute, r: RouteArrivals) = vm.openBus(f.stop.toStop(), r)
                         override fun removeStop(s: FavStop) { vm.toggleFavStop(s.toStop()) }
                         override fun removeRoute(r: FavRoute) { vm.removeFavRoute(r) }
                         override fun goHome() = vm.selectTab(Tab.Home)
