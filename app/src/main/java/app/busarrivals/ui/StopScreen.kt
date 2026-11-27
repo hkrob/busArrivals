@@ -1,5 +1,10 @@
 package app.busarrivals.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +67,8 @@ interface StopActions {
     fun toggleFavRoute(r: RouteArrivals)
     fun openBus(r: RouteArrivals)
     fun goHome()
+    /** Opens the full map on the Home tab, centred on this stop. */
+    fun showOnMap() {}
 }
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
@@ -70,7 +77,7 @@ private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
 fun updatedLabel(t: Instant): String = "Updated " + clock.format(t.atZone(ZoneId.systemDefault()))
 
 @Composable
-fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit) {
+fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit, map: (@Composable (Modifier) -> Unit)? = null) {
     val pal = Pal.current
     val stop = ui.stop
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
@@ -107,6 +114,24 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
                 ui.arrivals.error?.let {
                     Text(it, color = pal.negative, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                 }
+            }
+        }
+        if (map != null) item(key = "#map") {
+            Box(
+                Modifier.padding(horizontal = 24.dp, vertical = 8.dp).fillMaxWidth().height(170.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(pal.key),
+            ) {
+                map(Modifier.fillMaxSize())
+                // Over the map: the map itself ignores touches, so the page still scrolls through it.
+                Box(
+                    Modifier.fillMaxSize()
+                        .clickable(onClickLabel = "Open the full map") { actions.showOnMap() }
+                        .semantics { contentDescription = "Map showing where this stop is" },
+                )
+                Text(
+                    "Open map", color = pal.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(50)).background(pal.accent).padding(horizontal = 10.dp, vertical = 4.dp),
+                )
             }
         }
         val rows = Arrivals.sort(ui.arrivals.rows, ui.sort)

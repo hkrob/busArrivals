@@ -20,6 +20,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import app.busarrivals.data.Company
+import app.busarrivals.data.Geo
 import app.busarrivals.data.LatLon
 import app.busarrivals.data.Lang
 import app.busarrivals.data.Stop
@@ -108,6 +109,8 @@ fun BusMap(
     onTap: (Stop) -> Unit,
     onLongPress: (Stop) -> Unit,
     modifier: Modifier = Modifier,
+    /** A stop to mark with a large pin ("Open map" from a stop's page). */
+    highlight: String? = null,
 ) {
     val context = LocalContext.current
     val tap by rememberUpdatedState(onTap)
@@ -122,6 +125,9 @@ fun BusMap(
     }
     val favIcons = remember(accent) {
         Company.entries.associateWith { dot(context, companyColor(it).toArgb(), accent.toArgb(), 24f, 4f) }
+    }
+    val pins = remember(accent) {
+        Company.entries.associateWith { dot(context, companyColor(it).toArgb(), accent.toArgb(), 30f, 5f) }
     }
 
     val map = remember {
@@ -155,8 +161,8 @@ fun BusMap(
     }
 
     // The map's listeners outlive a composition; they read the latest inputs through this.
-    val latest = remember { arrayOfNulls<Any>(4) }
-    latest[0] = stops; latest[1] = favKeys; latest[2] = me; latest[3] = lang
+    val latest = remember { arrayOfNulls<Any>(5) }
+    latest[0] = stops; latest[1] = favKeys; latest[2] = me; latest[3] = lang; latest[4] = highlight
 
     val markers = remember { HashMap<String, Marker>() }
     val meMarker = remember { Marker(map).apply { setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER); setInfoWindow(null); title = "You are here" } }
@@ -167,6 +173,7 @@ fun BusMap(
         val favKeys = latest[1] as Set<String>
         val me = latest[2] as LatLon?
         val lang = latest[3] as Lang
+        val highlight = latest[4] as String?
         val box = map.boundingBox
         val visible = if (map.zoomLevelDouble < HkMap.MIN_STOP_ZOOM) emptyList() else {
             val c = map.mapCenter
@@ -175,7 +182,7 @@ fun BusMap(
                 .sortedBy { (it.lat - c.latitude).let { d -> d * d } + (it.lon - c.longitude).let { d -> d * d } }
                 .take(HkMap.MAX_MARKERS)
                 .toList()
-        }
+        }.let { v -> v + stops.filter { it.key == highlight && it !in v } }
         val want = visible.associateBy { it.key }
         markers.keys.filter { it !in want }.forEach { k -> markers.remove(k)?.let { map.overlays.remove(it) } }
         visible.forEach { s ->
@@ -186,7 +193,7 @@ fun BusMap(
             val m = StopMarker(map, s) { long(it) }.apply {
                 position = GeoPoint(s.lat, s.lon)
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                icon = if (fav) favIcons[s.co] else icons[s.co]
+                icon = if (s.key == highlight) pins[s.co] else if (fav) favIcons[s.co] else icons[s.co]
                 title = s.name.of(lang)
                 relatedObject = fav
                 setInfoWindow(null)
@@ -195,7 +202,8 @@ fun BusMap(
             markers[s.key] = m
             map.overlays.add(m)
         }
-        // The user's dot is drawn last so it stays on top.
+        // The marked stop above its neighbours, and the user's dot last so it stays on top.
+        highlight?.let { k -> markers[k]?.let { map.overlays.remove(it); map.overlays.add(it) } }
         map.overlays.remove(meMarker)
         if (me != null) {
             meMarker.position = GeoPoint(me.lat, me.lon)
@@ -212,7 +220,7 @@ fun BusMap(
         labels.setColorFilter(filter)
         map.invalidate()
     }
-    LaunchedEffect(stops, favKeys, me, lang) {
+    LaunchedEffect(stops, favKeys, me, lang, highlight) {
         // A rebuilt set (language, favourites) replaces every marker.
         markers.values.forEach { map.overlays.remove(it) }
         markers.clear()
@@ -254,3 +262,73 @@ fun BusMap(
 
     AndroidView(factory = { map }, modifier = modifier)
 }
+
+/**
+ * A small, still map of one stop for the stop page: the stop as a large pin in the middle, and the user's dot if
+ * they're nearby. It takes no touches itself; the page puts a tap target over it.
+ */
+@Composable
+fun StopMap(stop: Stop, me: LatLon?, dark: Boolean, lang: Lang, accent: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val map = remember {
+        MapView(context).apply {
+            setTileSource(HkMap.base)
+            setMultiTouchControls(false)
+            zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+            isTilesScaledToDpi = true
+            isClickable = false
+            setOnTouchListener { _, _ -> true }
+        }
+    }
+    val labels = remember(lang) {
+        TilesOverlay(MapTileProviderBasic(context, HkMap.labels(lang)), context).apply {
+            loadingBackgroundColor = android.graphics.Color.TRANSPARENT
+            loadingLineColor = android.graphics.Color.TRANSPARENT
+        }
+    }
+    DisposableEffect(labels) {
+        map.overlays.add(0, labels)
+        map.invalidate()
+        onDispose { map.overlays.remove(labels); labels.onDetach(map) }
+    }
+    val pin = remember(stop.co, accent) { dot(context, companyColor(stop.co).toArgb(), accent.toArgb(), 30f, 5f) }
+    val meIcon = remember(accent) { dot(context, accent.toArgb(), android.graphics.Color.WHITE, 22f, 3.5f) }
+    LaunchedEffect(stop.key, me, pin) {
+        map.overlays.removeAll { it is Marker }
+        if (me != null && Geo.metres(me, stop) < 400) {
+            map.overlays.add(Marker(map).apply {
+                position = GeoPoint(me.lat, me.lon); setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                icon = meIcon; setInfoWindow(null)
+            })
+        }
+        map.overlays.add(Marker(map).apply {
+            position = GeoPoint(stop.lat, stop.lon); setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            icon = pin; setInfoWindow(null)
+        })
+        map.controller.setZoom(STOP_MAP_ZOOM)
+        map.controller.setCenter(GeoPoint(stop.lat, stop.lon))
+        map.invalidate()
+    }
+    LaunchedEffect(dark, labels) {
+        val filter = if (dark) TilesOverlay.INVERT_COLORS else null
+        map.overlayManager.tilesOverlay.setColorFilter(filter)
+        labels.setColorFilter(filter)
+        map.invalidate()
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_RESUME -> map.onResume()
+                Lifecycle.Event.ON_PAUSE -> map.onPause()
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(observer)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) map.onResume()
+        onDispose { lifecycle.removeObserver(observer); map.onPause(); map.onDetach() }
+    }
+    AndroidView(factory = { map }, modifier = modifier)
+}
+
+private const val STOP_MAP_ZOOM = 17.5

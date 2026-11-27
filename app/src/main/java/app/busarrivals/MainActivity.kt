@@ -321,6 +321,7 @@ class MainActivity : ComponentActivity() {
                     BusMap(
                         stops, favKeys, me, camera, move, dark, lang, pal.accent,
                         onCamera = vm::setCamera, onTap = vm::openStop, onLongPress = { vm.toggleFavStop(it) }, modifier = mod,
+                        highlight = vm.mapPin.collectAsState().value,
                     )
                 }
             }
@@ -342,8 +343,10 @@ class MainActivity : ComponentActivity() {
                         override fun toggleFavRoute(r: RouteArrivals) { stop?.let { vm.toggleFavRoute(it, r) } }
                         override fun openBus(r: RouteArrivals) { stop?.let { vm.openBus(it, r) } }
                         override fun goHome() = vm.selectTab(Tab.Home)
+                        override fun showOnMap() { stop?.let { vm.showOnMap(it) } }
                     },
                     header,
+                    map = s?.let { st -> { mod -> app.busarrivals.ui.StopMap(st, me, dark, lang, pal.accent, mod) } },
                 )
             }
             Tab.Routes -> {

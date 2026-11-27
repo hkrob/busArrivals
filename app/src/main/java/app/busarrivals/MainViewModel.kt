@@ -120,6 +120,10 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         _move.value = MapMove(++moves, p, zoom)
     }
 
+    /** The stop marked on the Home map after "Open map", until another stop is opened. */
+    private val _mapPin = MutableStateFlow<String?>(null)
+    val mapPin: StateFlow<String?> = _mapPin.asStateFlow()
+
     private val _location = MutableStateFlow<LatLon?>(null)
     val location: StateFlow<LatLon?> = _location.asStateFlow()
 
@@ -298,7 +302,15 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         }
     }
 
+    /** The Home tab's map, centred close in on [s]. */
+    fun showOnMap(s: Stop) {
+        _mapPin.value = s.key
+        moveTo(LatLon(s.lat, s.lon), 18.0)
+        selectTab(Tab.Home)
+    }
+
     fun openStop(s: Stop) {
+        if (_mapPin.value != s.key) _mapPin.value = null
         if (_stop.value?.key != s.key) _arrivals.value = StopArrivals(loading = true)
         _stop.value = s
         viewModelScope.launch { c.settings.setStop(s) }

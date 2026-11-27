@@ -3,6 +3,9 @@
 Newest first. Each "## version" section is used for that version's GitHub release notes
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 
+## 1.7.0
+- A stop's page now has a small map showing exactly where the stop is. Tap it to open the full map there, with the stop marked by a large pin.
+
 ## 1.6.0
 - The Routes tab's search now finds bus stops by name too, in English or Chinese. "Peking Rd" finds Peking Road; the nearest stops come first. Tap a stop to see its buses, or touch and hold to add it to favourites.
 

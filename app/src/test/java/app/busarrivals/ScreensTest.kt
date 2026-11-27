@@ -112,6 +112,7 @@ class ScreensTest {
         override fun toggleFavRoute(r: RouteArrivals) { log += "fav ${r.route}" }
         override fun openBus(r: RouteArrivals) { log += "bus ${r.route}" }
         override fun goHome() { log += "home" }
+        override fun showOnMap() { log += "map" }
     }
 
     @Test fun stopTabListsNextBusFirstAndLongPressFavouritesARoute() {
@@ -122,7 +123,8 @@ class ScreensTest {
                         StopUi(starFerry, Lang.En, StopArrivals(rows, now), ArrivalSort.Next, now, isFavourite = true,
                             favRouteKeys = setOf(rows[2].favKey(starFerry.key)), distance = 85.0),
                         noStop,
-                    ) { Header(Tab.Stop, "Live · updated 14:45:00") }
+                        { Header(Tab.Stop, "Live · updated 14:45:00") },
+                    ) { mod -> Box(mod.background(Color(0xFFDDE5EC)), contentAlignment = Alignment.Center) { Text("map", color = Color.Gray) } }
                 }
             }
         }
@@ -131,7 +133,8 @@ class ScreensTest {
         rule.onNodeWithText("→ Lai Chi Kok").performTouchInput { longClick() }
         rule.onNodeWithText("Route").performClick()
         rule.onNodeWithText("\u2192 Chuk Yuen Estate").performClick()
-        assertEquals(listOf("fav 6", "sort Route", "bus 1"), noStop.log)
+        rule.onNodeWithContentDescription("Map showing where this stop is").performClick()
+        assertEquals(listOf("fav 6", "sort Route", "bus 1", "map"), noStop.log)
     }
 
     @Test fun stopTabDark() {
@@ -142,7 +145,8 @@ class ScreensTest {
                         StopUi(exchange, Lang.Tc, StopArrivals(listOf(row("1", "跑馬地 (上)", 2, 18, co = Company.CTB), row("10", "北角碼頭", 6, co = Company.CTB)), now),
                             ArrivalSort.Next, now, false, emptySet(), null),
                         noStop,
-                    ) { Header(Tab.Stop, "Live · updated 14:45:00") }
+                        header = { Header(Tab.Stop, "Live · updated 14:45:00") },
+                    )
                 }
             }
         }
@@ -153,7 +157,7 @@ class ScreensTest {
     @Test fun stopTabWithNoStopPointsToTheMap() {
         rule.setContent {
             BusTheme(ThemeMode.Light, false) {
-                StopContent(StopUi(null, Lang.En, StopArrivals(), ArrivalSort.Next, now, false, emptySet(), null), noStop) { Header(Tab.Stop, "") }
+                StopContent(StopUi(null, Lang.En, StopArrivals(), ArrivalSort.Next, now, false, emptySet(), null), noStop, header = { Header(Tab.Stop, "") })
             }
         }
         rule.onNodeWithText("Open the map").performClick()
