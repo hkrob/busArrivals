@@ -76,6 +76,28 @@ private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
 /** "Updated 14:41:05" in the phone's own time zone. */
 fun updatedLabel(t: Instant): String = "Updated " + clock.format(t.atZone(ZoneId.systemDefault()))
 
+/** The small map of a stop, with a tap target over it that opens the full map. */
+@Composable
+fun StopMapCard(map: @Composable (Modifier) -> Unit, onOpen: () -> Unit) {
+    val pal = Pal.current
+    Box(
+        Modifier.padding(horizontal = 24.dp, vertical = 8.dp).fillMaxWidth().height(170.dp)
+            .clip(RoundedCornerShape(18.dp)).background(pal.key),
+    ) {
+        map(Modifier.fillMaxSize())
+        // Over the map: the map itself ignores touches, so the page still scrolls through it.
+        Box(
+            Modifier.fillMaxSize()
+                .clickable(onClickLabel = "Open the full map") { onOpen() }
+                .semantics { contentDescription = "Map showing where this stop is" },
+        )
+        Text(
+            "Open map", color = pal.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(50)).background(pal.accent).padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
 @Composable
 fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit, map: (@Composable (Modifier) -> Unit)? = null) {
     val pal = Pal.current
@@ -116,24 +138,7 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
                 }
             }
         }
-        if (map != null) item(key = "#map") {
-            Box(
-                Modifier.padding(horizontal = 24.dp, vertical = 8.dp).fillMaxWidth().height(170.dp)
-                    .clip(RoundedCornerShape(18.dp)).background(pal.key),
-            ) {
-                map(Modifier.fillMaxSize())
-                // Over the map: the map itself ignores touches, so the page still scrolls through it.
-                Box(
-                    Modifier.fillMaxSize()
-                        .clickable(onClickLabel = "Open the full map") { actions.showOnMap() }
-                        .semantics { contentDescription = "Map showing where this stop is" },
-                )
-                Text(
-                    "Open map", color = pal.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(50)).background(pal.accent).padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-            }
-        }
+        if (map != null) item(key = "#map") { StopMapCard(map, actions::showOnMap) }
         val rows = Arrivals.sort(ui.arrivals.rows, ui.sort)
         if (rows.size > 1) item(key = "#sort") { SortBar(ArrivalSort.entries.map { it.label }, ui.sort.ordinal) { actions.setSort(ArrivalSort.entries[it]) } }
         if (rows.isEmpty()) {

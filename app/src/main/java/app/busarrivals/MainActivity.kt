@@ -241,7 +241,13 @@ class MainActivity : ComponentActivity() {
                                     override fun toggleStop(s: app.busarrivals.data.RouteStop) { vm.toggleFavStop(openBus.row.co, s.id) }
                                     override fun setAlert(minutes: Int) = setAlertAction(minutes)
                                     override fun cancelAlert() = vm.cancelAlert()
+                                    override fun showOnMap() {
+                                        val s = vm.findStop(openBus.stop.key) ?: openBus.stop
+                                        vm.closeBus()
+                                        vm.showOnMap(s)
+                                    }
                                 },
+                                map = { mod -> app.busarrivals.ui.StopMap(openBus.stop, vm.location.collectAsState().value, dark, settings.lang, Pal.current.accent, mod) },
                             )
                         } else {
                             Screens(tab, dark, askLocation = { recentreAfterGrant[0] = true; askLocation() })

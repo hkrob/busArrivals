@@ -83,6 +83,8 @@ interface BusActions {
     /** Alert when the bus is [minutes] away. */
     fun setAlert(minutes: Int)
     fun cancelAlert()
+    /** Opens the full map on the Home tab at your stop. */
+    fun showOnMap() {}
 }
 
 private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
@@ -99,7 +101,7 @@ fun stateOf(line: RouteLine, i: Int): StopState = when {
 }
 
 @Composable
-fun BusContent(ui: BusUi, actions: BusActions) {
+fun BusContent(ui: BusUi, actions: BusActions, map: (@Composable (Modifier) -> Unit)? = null) {
     val pal = Pal.current
     val d = ui.detail
     val r = d.row
@@ -160,6 +162,7 @@ fun BusContent(ui: BusUi, actions: BusActions) {
                 }
             }
         }
+        if (map != null) item(key = "#map") { StopMapCard(map, actions::showOnMap) }
         item(key = "#routeHeader") {
             Header("Route")
             val summary = when {

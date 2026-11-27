@@ -3,6 +3,9 @@
 Newest first. Each "## version" section is used for that version's GitHub release notes
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 
+## 1.8.0
+- The small stop map is now on a bus's page too, so tapping a stop anywhere (on a route in the Routes tab, or from Favourites) shows where it is. Tap the map to open the full map there.
+
 ## 1.7.0
 - A stop's page now has a small map showing exactly where the stop is. Tap it to open the full map there, with the stop marked by a large pin.
 

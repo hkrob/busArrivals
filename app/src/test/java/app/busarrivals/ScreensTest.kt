@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -287,8 +288,9 @@ class ScreensTest {
                             override fun toggleStop(s: app.busarrivals.data.RouteStop) { log += "stop ${s.id}" }
                             override fun setAlert(minutes: Int) { log += "alert $minutes" }
                             override fun cancelAlert() { log += "cancel" }
+                            override fun showOnMap() { log += "map" }
                         },
-                    )
+                    ) { mod -> Box(mod.background(Color(0xFFDDE5EC))) }
                 }
             }
         }
@@ -305,7 +307,8 @@ class ScreensTest {
         // The bell offers the alert times.
         rule.onNodeWithContentDescription("Set an arrival alert").performClick()
         rule.onNodeWithText("5 min away").performClick()
-        assertEquals(listOf("stop K6", "alert 5"), log)
+        rule.onNodeWithContentDescription("Map showing where this stop is").performScrollTo().performClick()
+        assertEquals(listOf("stop K6", "alert 5", "map"), log)
     }
 
     @Test fun routesTabSearchesByNumberAndCompanyThenListsStops() {
