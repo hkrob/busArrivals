@@ -50,29 +50,6 @@ fun companyColor(co: Company): Color = when (co) {
 }
 
 /** robFX's big light titles: the selected tab large, the others smaller and faded. Scrolls on a narrow phone. */
-@Composable
-fun Tabs(selected: Tab, onSelect: (Tab) -> Unit) {
-    val pal = Pal.current
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        Tab.entries.forEach { t ->
-            Text(
-                t.title,
-                color = if (t == selected) pal.text else pal.subtext.copy(alpha = 0.7f),
-                fontSize = if (t == selected) 30.sp else 20.sp,
-                fontWeight = FontWeight.Light,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(end = 16.dp).clip(RoundedCornerShape(8.dp))
-                    .semantics { role = Role.Tab; this.selected = t == selected }
-                    .clickable { onSelect(t) },
-            )
-        }
-    }
-}
-
 /** The row above the tabs: a status dot and text on the left, actions on the right. */
 @Composable
 fun TopBar(status: String, statusColor: Color, onRefresh: (() -> Unit)?, detail: String? = null) {

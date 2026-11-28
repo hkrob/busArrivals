@@ -49,7 +49,7 @@ import app.busarrivals.ui.HomeUi
 import app.busarrivals.ui.StopActions
 import app.busarrivals.ui.StopContent
 import app.busarrivals.ui.StopUi
-import app.busarrivals.ui.Tabs
+import app.busarrivals.ui.TabTitle
 import app.busarrivals.ui.TopBar
 import app.busarrivals.ui.theme.BusTheme
 import app.busarrivals.ui.theme.Pal
@@ -99,7 +99,7 @@ class ScreensTest {
     @Composable
     private fun Header(tab: Tab, status: String, detail: String? = null) = Column {
         TopBar(status, Pal.current.positive, onRefresh = if (tab == Tab.Stop || tab == Tab.Favourites) ({}) else null, detail = detail)
-        Tabs(tab) {}
+        TabTitle(tab)
     }
 
     private fun shot(name: String) {

@@ -69,7 +69,6 @@ import app.busarrivals.ui.HomeUi
 import app.busarrivals.ui.StopActions
 import app.busarrivals.ui.StopContent
 import app.busarrivals.ui.StopUi
-import app.busarrivals.ui.Tabs
 import app.busarrivals.ui.TopBar
 import app.busarrivals.ui.theme.BusTheme
 import app.busarrivals.ui.theme.Pal
@@ -220,7 +219,8 @@ class MainActivity : ComponentActivity() {
                 }
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Pal.current.bg), contentAlignment = Alignment.TopCenter) {
                     val landscape = maxWidth > maxHeight
-                    Box(Modifier.fillMaxHeight().widthIn(max = if (landscape) 1000.dp else 640.dp).fillMaxWidth().statusBarsPadding().navigationBarsPadding()) {
+                    Column(Modifier.fillMaxHeight().widthIn(max = if (landscape) 1000.dp else 640.dp).fillMaxWidth().statusBarsPadding().navigationBarsPadding()) {
+                    Box(Modifier.weight(1f)) {
                         val openBus = bus
                         if (openBus != null) {
                             val favRoutes by vm.favRoutes.collectAsState()
@@ -266,6 +266,9 @@ class MainActivity : ComponentActivity() {
                         } else {
                             Screens(tab, dark, askLocation = { recentreAfterGrant[0] = true; askLocation() })
                         }
+                    }
+                    // Always there, the bus page included: a tab closes the bus page and goes to that tab.
+                    app.busarrivals.ui.BottomNav(tab, vm::selectTab)
                     }
                 }
             }
@@ -326,7 +329,7 @@ class MainActivity : ComponentActivity() {
                 val homeReady = tab == Tab.Home && kmbError == null && index !is IndexState.Building && index !is IndexState.Failed && stops.isNotEmpty()
                 val detail = if (homeReady) liveText else null
                 TopBar(status, color, onRefresh = if (tab == Tab.Stop || tab == Tab.Favourites || tab == Tab.Routes) ({ vm.refresh() }) else null, detail = detail)
-                Tabs(tab, vm::selectTab)
+                app.busarrivals.ui.TabTitle(tab)
             }
         }
 
