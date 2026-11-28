@@ -3,8 +3,12 @@
 Newest first. Each "## version" section is used for that version's GitHub release notes
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 
+## 1.9.2
+- Coming back to the app is lighter: checking whether the list of bus stops needs updating no longer reads the whole list from storage each time.
+- Fixed a rare case where two stop-list updates at once could leave the app without KMB stops until the next day's update.
+
 ## 1.9.1
-- The list of bus stops now also updates when you come back to the app, not only when it starts, so it never runs more than a day behind even if the app stays open for days.
+- The list of bus stops now also updates when you come back to the app, not only when it starts, so it keeps up with the daily list even if the app stays open for days.
 
 ## 1.9.0
 - On a bus's page, tap any stop on the route to see where it is: a small map opens right under it (tap the stop again to close it, or the map to open the full map there).

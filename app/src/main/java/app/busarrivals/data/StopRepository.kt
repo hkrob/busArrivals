@@ -3,6 +3,7 @@ package app.busarrivals.data
 import app.busarrivals.data.source.Net
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -60,8 +61,12 @@ class StopRepository(
 
     @Volatile private var kmb: List<Stop> = emptyList()
     @Volatile private var ctb: CtbIndex? = null
+    /** When the KMB list on disk was saved, kept here so checking its age doesn't mean decoding a 1 MB file. */
+    @Volatile private var kmbSavedAt: Long? = null
     private val loadLock = Mutex()
     private val buildLock = Mutex()
+    /** The snapshot and a manual KMB refresh can both write the KMB file; they take turns. Order: buildLock first. */
+    private val kmbWriteLock = Mutex()
 
     private val kmbFile get() = File(dir, "stops_kmb.json")
     private val ctbFile get() = File(dir, "stops_ctb.json")
@@ -82,31 +87,25 @@ class StopRepository(
         _stops.value = all
     }
 
-    private val starting = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var running: Job? = null
 
     /**
      * Loads what's cached straight away, then refreshes whatever is stale. Called at launch and each time the app
      * comes back on screen, so a process kept alive for days still picks up the daily list. Safe to call
-     * repeatedly: a call while one is running is skipped, and fresh data costs no download.
+     * repeatedly: a call while one is running returns that one, and fresh data costs no download or file read.
      */
-    fun start() {
-        if (!starting.compareAndSet(false, true)) return
-        scope.launch {
-            try {
-                loadCached()
-                refresh()
-            } finally {
-                starting.set(false)
-            }
-        }
-    }
+    @Synchronized
+    fun start(): Job = running?.takeIf { it.isActive } ?: scope.launch { loadCached(); refresh() }.also { running = it }
 
     /** Just what's saved on the phone, no network: enough for the widget and alerts to know every stop's ids. */
     suspend fun loadCached() {
         if (byKey.isNotEmpty()) return
         loadLock.withLock {
             withContext(Dispatchers.IO) {
-                if (kmb.isEmpty()) runCatching { json.decodeFromString(KmbCache.serializer(), kmbFile.readText()) }.getOrNull()?.let { kmb = it.stops }
+                if (kmb.isEmpty()) runCatching { json.decodeFromString(KmbCache.serializer(), kmbFile.readText()) }.getOrNull()?.let {
+                    kmb = it.stops
+                    kmbSavedAt = it.savedAt
+                }
                 if (ctb == null) runCatching { json.decodeFromString(CtbIndex.serializer(), ctbFile.readText()) }.getOrNull()?.let {
                     ctb = it
                     _index.value = IndexState.Ready
@@ -121,7 +120,7 @@ class StopRepository(
      * government feeds directly: KMB's stop list, and building the Citybus index on the phone.
      */
     private suspend fun refresh() {
-        val savedAt = runCatching { json.decodeFromString(KmbCache.serializer(), kmbFile.readText()).savedAt }.getOrNull()
+        val savedAt = kmbSavedAt
         val stale = kmb.isEmpty() || ctb == null || savedAt == null || now() - savedAt >= KMB_MAX_AGE
         if (stale && applySnapshot()) return
         coroutineScope {
@@ -145,14 +144,14 @@ class StopRepository(
         _index.value = IndexState.Ready
         publish()
         withContext(Dispatchers.IO) {
-            writeAtomically(kmbFile, json.encodeToString(KmbCache.serializer(), KmbCache(now(), snap.kmb)))
+            saveKmb(snap.kmb)
             writeAtomically(ctbFile, json.encodeToString(CtbIndex.serializer(), index))
         }
         true
     }
 
     suspend fun refreshKmb(force: Boolean) {
-        val age = runCatching { json.decodeFromString(KmbCache.serializer(), kmbFile.readText()).savedAt }.getOrNull()
+        val age = kmbSavedAt
         if (!force && kmb.isNotEmpty() && age != null && now() - age < KMB_MAX_AGE) return
         try {
             val list = Feeds.parseKmbStops(http.get(Feeds.kmbStops()))
@@ -160,7 +159,7 @@ class StopRepository(
             kmb = list
             _kmbError.value = null
             publish()
-            withContext(Dispatchers.IO) { writeAtomically(kmbFile, json.encodeToString(KmbCache.serializer(), KmbCache(now(), list))) }
+            withContext(Dispatchers.IO) { saveKmb(list) }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             // Stale stops still work for arrivals; only say something if there's nothing at all.
@@ -234,6 +233,12 @@ class StopRepository(
             }
         }
         return null
+    }
+
+    private suspend fun saveKmb(list: List<Stop>) = kmbWriteLock.withLock {
+        val at = now()
+        writeAtomically(kmbFile, json.encodeToString(KmbCache.serializer(), KmbCache(at, list)))
+        kmbSavedAt = at
     }
 
     private fun writeAtomically(f: File, text: String) {
