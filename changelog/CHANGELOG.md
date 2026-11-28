@@ -4,6 +4,10 @@ Newest first. Each "## version" section is used for that version's GitHub releas
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 The "> " line under each heading is a short summary; What's new shows only that for older releases.
 
+## 2.0.6
+> KMB stop names no longer in capitals
+- KMB stops and destinations now read like Citybus ones: "Hill Road" rather than "HILL ROAD". Abbreviations such as MTR, BBI and HK stay as they are.
+
 ## 2.0.5
 > Problems are easier to spot
 - When live bus times can't load, or you're offline, the status at the top shows a red ✕ instead of just a red dot.
