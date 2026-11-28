@@ -257,6 +257,22 @@ class ScreensTest {
         shot("favourites_empty_dark")
     }
 
+    @Test fun topBarShowsASymbolWhenSomethingIsWrong() {
+        rule.setContent {
+            BusTheme(ThemeMode.Dark, false) {
+                Column(Modifier.background(Pal.current.bg)) {
+                    TopBar("Good evening", Pal.current.positive, null, detail = "Live arrivals up to date · checked 20:09")
+                    TopBar("Good evening", Pal.current.warning, null, detail = "CTB arrivals not responding · KMB up to date", mark = app.busarrivals.ui.StatusMark.Warning)
+                    TopBar("Good evening", Pal.current.negative, null, detail = "Can't reach live arrivals · times may be out of date")
+                    TopBar("Loading bus stops…", Pal.current.warning, null)
+                }
+            }
+        }
+        rule.onAllNodesWithContentDescription("Problem").assertCountEquals(1)
+        rule.onAllNodesWithContentDescription("Warning").assertCountEquals(1)
+        shot("status-marks")
+    }
+
     @Test fun feedbackFormNeedsAMessageAndShowsWhatItSends() {
         val sent = mutableListOf<String>()
         rule.setContent {

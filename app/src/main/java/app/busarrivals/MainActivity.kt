@@ -376,7 +376,14 @@ class MainActivity : ComponentActivity() {
                 // Home, once the stops are in: a greeting over whether the live arrival times are current.
                 val homeReady = tab == Tab.Home && kmbError == null && index !is IndexState.Building && index !is IndexState.Failed && stops.isNotEmpty()
                 val detail = if (homeReady) liveText else null
-                TopBar(status, color, onRefresh = if (tab == Tab.Stop || tab == Tab.Favourites || tab == Tab.Routes) ({ vm.refresh() }) else null, detail = detail)
+                // Amber means a problem here (some feeds down, times not current, Citybus stops failed), not just loading: show "!".
+                val mark = when {
+                    homeReady && liveLevel == LiveLevel.Down -> app.busarrivals.ui.StatusMark.Error
+                    homeReady && (liveLevel == LiveLevel.Partial || liveLevel == LiveLevel.Stale) -> app.busarrivals.ui.StatusMark.Warning
+                    tab == Tab.Home && kmbError == null && index is IndexState.Failed -> app.busarrivals.ui.StatusMark.Warning
+                    else -> null
+                }
+                TopBar(status, color, onRefresh = if (tab == Tab.Stop || tab == Tab.Favourites || tab == Tab.Routes) ({ vm.refresh() }) else null, detail = detail, mark = mark)
                 app.busarrivals.ui.TabTitle(tab)
             }
         }

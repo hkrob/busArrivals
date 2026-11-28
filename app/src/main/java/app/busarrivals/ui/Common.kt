@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -58,12 +60,22 @@ fun companyColor(co: Company): Color = when (co) {
 }
 
 /** robFX's big light titles: the selected tab large, the others smaller and faded. Scrolls on a narrow phone. */
-/** The row above the tabs: a status dot and text on the left, actions on the right. */
+/** How the status shows beside its text: a plain dot when all is well (or still loading), a symbol when something is wrong. */
+enum class StatusMark { Dot, Warning, Error }
+
+/** The row above the tabs: a status mark and text on the left, actions on the right. Red means an error unless [mark] says otherwise. */
 @Composable
-fun TopBar(status: String, statusColor: Color, onRefresh: (() -> Unit)?, detail: String? = null) {
+fun TopBar(status: String, statusColor: Color, onRefresh: (() -> Unit)?, detail: String? = null, mark: StatusMark? = null) {
     val pal = Pal.current
+    val m = mark ?: if (statusColor == pal.negative) StatusMark.Error else StatusMark.Dot
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 24.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(statusColor))
+        Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+            when (m) {
+                StatusMark.Dot -> Box(Modifier.size(8.dp).clip(CircleShape).background(statusColor))
+                StatusMark.Warning -> Icon(Icons.Filled.Error, tr("Warning", "警告"), tint = statusColor, modifier = Modifier.size(20.dp))
+                StatusMark.Error -> Icon(Icons.Filled.Cancel, tr("Problem", "問題"), tint = statusColor, modifier = Modifier.size(20.dp))
+            }
+        }
         Spacer(Modifier.size(8.dp))
         if (detail == null) {
             Text(status, color = pal.subtext, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
