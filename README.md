@@ -1,5 +1,7 @@
 # Bus Arrivals
 
+![Bus Arrivals: stops around you on a map, live arrivals at a stop, and where your bus is](docs/intro.png)
+
 When's the next bus? Hong Kong's bus stops on a map, and live arrival times for KMB, Long Win and Citybus, in English or 繁體中文. No accounts, ads or tracking ([privacy](PRIVACY.md)). Android 8 or later.
 
 ## Install
