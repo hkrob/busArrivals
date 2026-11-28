@@ -1,5 +1,6 @@
 package app.busarrivals.ui
 
+import app.busarrivals.tr
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -160,9 +161,9 @@ private fun RouteSearch(ui: RoutesUi, actions: RoutesActions, header: @Composabl
                 value = ui.query, onValueChange = actions::setQuery,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
                 singleLine = true,
-                placeholder = { Text("Route or stop, e.g. 1A, Peking Rd", color = pal.subtext, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                placeholder = { Text(tr("Route or stop, e.g. 1A, Peking Rd", "路線或巴士站，例如 1A、北京道"), color = pal.subtext, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Outlined.Search, null, tint = pal.subtext) },
-                trailingIcon = if (ui.query.isEmpty()) null else ({ IconBtn(Icons.Outlined.Close, "Clear", { actions.setQuery("") }, pal.subtext) }),
+                trailingIcon = if (ui.query.isEmpty()) null else ({ IconBtn(Icons.Outlined.Close, tr("Clear", "清除"), { actions.setQuery("") }, pal.subtext) }),
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, color = pal.text, fontWeight = FontWeight.Bold),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Text, imeAction = ImeAction.Search, autoCorrectEnabled = false),
                 shape = RoundedCornerShape(14.dp),
@@ -170,23 +171,23 @@ private fun RouteSearch(ui: RoutesUi, actions: RoutesActions, header: @Composabl
             )
         }
         item(key = "#company") {
-            Segmented(listOf("All", "KMB / LWB", "Citybus"), companyFilters.indexOf(ui.co)) { actions.setCompany(companyFilters[it]) }
+            Segmented(listOf(tr("All", "全部"), Company.KMB.name2, Company.CTB.name2), companyFilters.indexOf(ui.co)) { actions.setCompany(companyFilters[it]) }
         }
         when {
             ui.state.all.isEmpty() && stops.isEmpty() && ui.state.error != null -> item(key = "#error") {
-                EmptyState("Route list unavailable", ui.state.error, "Try again", actions::retry)
+                EmptyState(tr("Route list unavailable", "無法取得路線列表"), ui.state.error, tr("Try again", "再試一次"), actions::retry)
             }
             ui.state.all.isEmpty() && stops.isEmpty() -> item(key = "#loading") {
-                Text("Loading routes…", color = pal.subtext, fontSize = 15.sp, modifier = Modifier.padding(24.dp))
+                Text(tr("Loading routes…", "正在載入路線…"), color = pal.subtext, fontSize = 15.sp, modifier = Modifier.padding(24.dp))
             }
             results.isEmpty() && stops.isEmpty() -> item(key = "#none") {
-                val who = if (ui.co == null) "" else (if (ui.co == Company.KMB) "KMB / LWB " else "Citybus ")
-                EmptyState("Nothing found", "No ${who}route or stop matches “${ui.query.trim()}”.")
+                val who = ui.co?.let { it.name2 + " " } ?: ""
+                EmptyState(tr("Nothing found", "找不到結果"), tr("No ${who}route or stop matches “${ui.query.trim()}”.", "沒有${who}路線或巴士站符合「${ui.query.trim()}」。"))
             }
             else -> {
                 if (results.isNotEmpty()) {
                     item(key = "#count") {
-                        Header(if (ui.query.isBlank()) "All routes · ${results.size}" else "Routes · ${results.size}")
+                        Header(if (ui.query.isBlank()) tr("All routes · ", "所有路線 · ") + results.size else tr("Routes · ", "路線 · ") + results.size)
                     }
                     items(results, key = { it.key }) { r ->
                         RouteRow(r, ui.lang) { actions.openRoute(r) }
@@ -195,7 +196,7 @@ private fun RouteSearch(ui: RoutesUi, actions: RoutesActions, header: @Composabl
                 }
                 if (stops.isNotEmpty()) {
                     item(key = "#stopCount") {
-                        Header(if (stops.size >= MAX_STOP_RESULTS) "Stops · first $MAX_STOP_RESULTS" else "Stops · ${stops.size}")
+                        Header(if (stops.size >= MAX_STOP_RESULTS) tr("Stops · first $MAX_STOP_RESULTS", "巴士站 · 首 $MAX_STOP_RESULTS 個") else tr("Stops · ", "巴士站 · ") + stops.size)
                     }
                     items(stops, key = { "stop:" + it.key }) { s ->
                         StopResultRow(s, ui.lang, ui.here, s.key in ui.favStopKeys, { actions.openStop(s) }, { actions.toggleFavStop(s) })
@@ -213,8 +214,8 @@ private fun StopResultRow(s: Stop, lang: Lang, here: LatLon?, favourite: Boolean
     val far = here?.let { Geo.distanceLabel(Geo.metres(it, s)) }
     Row(
         Modifier.fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongPress, onLongClickLabel = if (favourite) "Remove from favourites" else "Add to favourites")
-            .semantics(mergeDescendants = true) { contentDescription = "Stop ${s.name.of(lang)}, ${s.co.label}" + (far?.let { ", $it" } ?: "") + if (favourite) ", favourite" else "" }
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress, onLongClickLabel = if (favourite) tr("Remove from favourites", "從收藏移除") else tr("Add to favourites", "加入收藏"))
+            .semantics(mergeDescendants = true) { contentDescription = tr("Stop ", "巴士站 ") + "${s.name.of(lang)}, ${s.co.name2}" + (far?.let { ", $it" } ?: "") + if (favourite) tr(", favourite", "，已收藏") else "" }
             .padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -226,7 +227,7 @@ private fun StopResultRow(s: Stop, lang: Lang, here: LatLon?, favourite: Boolean
                 if (favourite) Icon(Icons.Filled.Star, null, tint = pal.warning, modifier = Modifier.padding(start = 6.dp).size(16.dp))
             }
             SecondName(s.name, lang, 15.sp, color = pal.text)
-            Text(s.co.label, color = pal.subtext, fontSize = 13.sp)
+            Text(s.co.name2, color = pal.subtext, fontSize = 13.sp)
         }
         far?.let { Text(it, color = pal.subtext, fontSize = 15.sp, fontWeight = FontWeight.Light) }
     }
@@ -236,8 +237,8 @@ private fun StopResultRow(s: Stop, lang: Lang, here: LatLon?, favourite: Boolean
 private fun RouteRow(r: RouteInfo, lang: Lang, onClick: () -> Unit) {
     val pal = Pal.current
     Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "Show stops", onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = "Route ${r.route} to ${r.dest.of(lang)}, from ${r.orig.of(lang)}, ${r.co.label}" + if (r.special) ", special service" else "" }
+        Modifier.fillMaxWidth().clickable(onClickLabel = tr("Show stops", "顯示巴士站"), onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = tr("Route ${r.route} to ${r.dest.of(lang)}, from ${r.orig.of(lang)}, ", "路線 ${r.route} 往 ${r.dest.of(lang)}，由 ${r.orig.of(lang)} 開出，") + r.co.name2 + if (r.special) tr(", special service", "，特別班次") else "" }
             .padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -247,7 +248,7 @@ private fun RouteRow(r: RouteInfo, lang: Lang, onClick: () -> Unit) {
             Text("→ " + r.dest.main(lang), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             SecondName(r.dest, lang, 14.sp, color = pal.text, modifier = Modifier.padding(start = 18.dp))
             Text(
-                "from " + r.orig.of(lang) + if (r.special) " · special" else "",
+                tr("from ", "由 ") + r.orig.of(lang) + tr("", " 開出") + if (r.special) tr(" · special", " · 特別班次") else "",
                 color = pal.subtext, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -269,17 +270,17 @@ private fun RouteStops(ui: RoutesUi, v: RouteView, actions: RoutesActions) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "#bar") {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Icons.AutoMirrored.Outlined.ArrowBack, "Back to routes", actions::closeRoute, pal.keyText)
+                IconBtn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back to routes", "返回路線"), actions::closeRoute, pal.keyText)
                 Spacer(Modifier.weight(1f))
                 if (reverse != null) {
                     Row(
-                        Modifier.clip(RoundedCornerShape(50)).clickable(onClickLabel = "Show the other direction") { actions.openRoute(reverse) }
+                        Modifier.clip(RoundedCornerShape(50)).clickable(onClickLabel = tr("Show the other direction", "顯示相反方向")) { actions.openRoute(reverse) }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(Icons.Outlined.SwapVert, null, tint = pal.accent, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Other direction", color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Other direction", "相反方向"), color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -293,18 +294,18 @@ private fun RouteStops(ui: RoutesUi, v: RouteView, actions: RoutesActions) {
                     SecondName(r.dest, ui.lang, 17.sp, color = pal.text, maxLines = 2, modifier = Modifier.padding(start = 24.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CompanyTag(r.co)
-                        Text("from " + r.orig.of(ui.lang) + if (r.special) " · special" else "", color = pal.subtext, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(tr("from ", "由 ") + r.orig.of(ui.lang) + tr("", " 開出") + if (r.special) tr(" · special", " · 特別班次") else "", color = pal.subtext, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
         item(key = "#stopsHeader") {
-            Header(if (v.stops.isEmpty()) "Stops" else "${v.stops.size} stops")
+            Header(if (v.stops.isEmpty()) tr("Stops", "巴士站") else v.stops.size.toString() + tr(" stops", " 個巴士站"))
             Text(
                 when {
-                    v.loading -> "Loading stops…"
+                    v.loading -> tr("Loading stops…", "正在載入巴士站…")
                     v.error != null -> v.error
-                    else -> "Tap a stop for this bus's arrivals there. Touch and hold to add the stop to favourites."
+                    else -> tr("Tap a stop for this bus's arrivals there. Touch and hold to add the stop to favourites.", "輕按巴士站查看此路線在該站的到站時間；按住可收藏該站。")
                 },
                 color = if (v.error != null) pal.negative else pal.subtext, fontSize = 14.sp,
                 modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp),
@@ -326,10 +327,10 @@ private fun RouteStopRow(s: Stop, n: Int, lang: Lang, favourite: Boolean, first:
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min)
             .combinedClickable(
-                onClick = onClick, onClickLabel = "Show arrivals",
-                onLongClick = onLongPress, onLongClickLabel = if (favourite) "Remove stop from favourites" else "Add stop to favourites",
+                onClick = onClick, onClickLabel = tr("Show arrivals", "顯示到站時間"),
+                onLongClick = onLongPress, onLongClickLabel = if (favourite) tr("Remove stop from favourites", "從收藏移除此站") else tr("Add stop to favourites", "收藏此站"),
             )
-            .semantics(mergeDescendants = true) { contentDescription = "Stop $n, ${s.name.of(lang)}" + if (favourite) ", favourite" else "" }
+            .semantics(mergeDescendants = true) { contentDescription = tr("Stop $n, ", "第 $n 站，") + s.name.of(lang) + if (favourite) tr(", favourite", "，已收藏") else "" }
             .padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

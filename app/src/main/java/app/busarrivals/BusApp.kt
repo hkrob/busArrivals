@@ -17,6 +17,7 @@ import app.busarrivals.work.UpdateWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 /** Hand-rolled DI, as in robFX: a few singletons don't justify a framework. */
@@ -38,6 +39,8 @@ open class BusApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Notifications and the widget speak the app's language too, so keep it current outside the activity.
+        container.scope.launch { container.settings.settings.collect { Tr.apply(it.uiLang) } }
         Notifier.ensureChannel(this)
         scheduleBackgroundWork()
     }

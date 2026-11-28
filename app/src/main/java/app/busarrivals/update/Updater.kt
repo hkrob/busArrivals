@@ -1,5 +1,6 @@
 package app.busarrivals.update
 
+import app.busarrivals.tr
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -62,12 +63,27 @@ class Updater(private val context: Context, private val settings: SettingsStore)
         if (s is UpdateState.NeedsPermission && canInstall()) _state.value = UpdateState.Available(s.info)
     }
 
+    /**
+     * GitHub's latest-release JSON, from the copy the Release workflow puts behind Cloudflare first: GitHub's API
+     * allows 60 unauthenticated calls an hour per IP, and many phones can share one carrier IP. GitHub itself if the
+     * copy is missing or unreadable.
+     */
+    private suspend fun latestRelease(): String {
+        try {
+            val body = api.get(MIRROR)
+            if (Releases.parse(body) != null) return body
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        }
+        return api.get(LATEST)
+    }
+
     suspend fun check(): UpdateInfo? {
         val busy = _state.value
         if (busy is UpdateState.Downloading || busy is UpdateState.Installing) return null
         _state.value = UpdateState.Checking
         return try {
-            val info = Releases.parse(api.get(LATEST))
+            val info = Releases.parse(latestRelease())
             settings.setLastUpdateCheck(System.currentTimeMillis())
             if (info != null && Releases.isNewer(info.version, currentVersion)) {
                 _state.value = UpdateState.Available(info)
@@ -78,14 +94,14 @@ class Updater(private val context: Context, private val settings: SettingsStore)
             }
         } catch (e: HttpStatusException) {
             // 404 just means "no release published yet".
-            _state.value = if (e.code == 404) UpdateState.UpToDate else UpdateState.Failed("GitHub answered ${e.code}")
+            _state.value = if (e.code == 404) UpdateState.UpToDate else UpdateState.Failed(tr("GitHub answered ${e.code}", "GitHub 回應 ${e.code}"))
             null
         } catch (e: IOException) {
-            _state.value = UpdateState.Failed("Couldn't reach GitHub")
+            _state.value = UpdateState.Failed(tr("Couldn't reach GitHub", "無法連接 GitHub"))
             null
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            _state.value = UpdateState.Failed("Unexpected release format")
+            _state.value = UpdateState.Failed(tr("Unexpected release format", "版本資料格式不正確"))
             null
         }
     }
@@ -100,21 +116,21 @@ class Updater(private val context: Context, private val settings: SettingsStore)
             file.parentFile?.apply { listFiles()?.forEach { it.delete() }; mkdirs() }
             _state.value = UpdateState.Downloading(info, 0f)
             val sha = withContext(app.busarrivals.data.source.NetworkDispatcher) { fetch(info, file) }
-            if (info.sha256 != null && info.sha256 != sha) throw IOException("Download failed its checksum")
+            if (info.sha256 != null && info.sha256 != sha) throw IOException(tr("Download failed its checksum", "下載檔案的校驗碼不符"))
             verifyArchive(file)
             _state.value = UpdateState.Installing(info)
             withContext(Dispatchers.IO) { commit(file) }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            _state.value = UpdateState.Failed(e.message ?: "Update failed", info)
+            _state.value = UpdateState.Failed(e.message ?: tr("Update failed", "更新失敗"), info)
         }
     }
 
     private fun fetch(info: UpdateInfo, out: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         download.newCall(Request.Builder().url(info.apkUrl).header("User-Agent", "BusArrivals/$currentVersion").build()).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("Download failed (HTTP ${r.code})")
-            val body = r.body ?: throw IOException("Empty download")
+            if (!r.isSuccessful) throw IOException(tr("Download failed (HTTP ${r.code})", "下載失敗（HTTP ${r.code}）"))
+            val body = r.body ?: throw IOException(tr("Empty download", "下載內容為空"))
             val total = body.contentLength().takeIf { it > 0 } ?: info.sizeBytes
             var done = 0L
             var lastPct = -1
@@ -141,10 +157,10 @@ class Updater(private val context: Context, private val settings: SettingsStore)
     /** The file must really be this app, and newer. (Android also refuses a different signing key at install time.) */
     private fun verifyArchive(file: File) {
         val pm = context.packageManager
-        val archive = pm.getPackageArchiveInfo(file.path, 0) ?: throw IOException("Downloaded file isn't a valid APK")
-        if (archive.packageName != context.packageName) throw IOException("Downloaded APK is for a different app")
+        val archive = pm.getPackageArchiveInfo(file.path, 0) ?: throw IOException(tr("Downloaded file isn't a valid APK", "下載的檔案不是有效的 APK"))
+        if (archive.packageName != context.packageName) throw IOException(tr("Downloaded APK is for a different app", "下載的 APK 屬於另一個應用程式"))
         val installed = pm.getPackageInfo(context.packageName, 0)
-        if (PackageInfoCompat.getLongVersionCode(archive) <= PackageInfoCompat.getLongVersionCode(installed)) throw IOException("Downloaded APK isn't newer than this one")
+        if (PackageInfoCompat.getLongVersionCode(archive) <= PackageInfoCompat.getLongVersionCode(installed)) throw IOException(tr("Downloaded APK isn't newer than this one", "下載的 APK 並不比現有版本新"))
     }
 
     private fun commit(file: File) {
@@ -183,12 +199,13 @@ class Updater(private val context: Context, private val settings: SettingsStore)
             PackageInstaller.STATUS_SUCCESS -> _state.value = UpdateState.Idle
             PackageInstaller.STATUS_FAILURE_ABORTED -> _state.value = info?.let { UpdateState.Available(it) } ?: UpdateState.Idle
             else -> _state.value = UpdateState.Failed(
-                intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Install failed (code $status)", info,
+                intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: tr("Install failed (code $status)", "安裝失敗（代碼 $status）"), info,
             )
         }
     }
 
     companion object {
         const val LATEST = "https://api.github.com/repos/hkrob/busArrivals/releases/latest"
+        const val MIRROR = "https://hkbus.robcloud.org/latest.json"
     }
 }

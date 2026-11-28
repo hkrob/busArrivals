@@ -51,4 +51,19 @@ class HomeStatusTest {
             liveStatus(both.copy(failing = setOf(Company.KMB, Company.CTB)), later, hk),
         )
     }
+
+    @Test fun speaksChineseWhenTheAppLanguageIsChinese() {
+        try {
+            Tr.apply(UiLang.Zh)
+            assertEquals("早晨", greeting(at(28, 8), hk))
+            assertEquals("更新於昨日 16:47", stopsUpdatedLabel(at(27, 16, 47), at(28, 10, 18), hk))
+            val t = at(28, 10, 22)
+            assertEquals("實時到站資料最新 · 檢查於 10:22" to LiveLevel.Live, liveStatus(LiveCheck(mapOf(Company.KMB to t, Company.CTB to t)), t.plusSeconds(5), hk))
+            assertEquals("巴士站", Tab.Stop.title)
+            Tr.apply(UiLang.En)
+            assertEquals("Good morning", greeting(at(28, 8), hk))
+        } finally {
+            Tr.apply(UiLang.En)
+        }
+    }
 }

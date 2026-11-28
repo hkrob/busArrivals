@@ -44,7 +44,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.Instant
 
-enum class Tab(val title: String) { Home("Home"), Stop("Bus stop"), Routes("Routes"), Favourites("Favourites"), About("About") }
+enum class Tab(private val en: String, private val zh: String) {
+    Home("Home", "主頁"), Stop("Bus stop", "巴士站"), Routes("Routes", "路線"), Favourites("Favourites", "收藏"), About("About", "關於");
+    val title get() = tr(en, zh)
+}
+
+/** A short message at the bottom of the screen, with Undo when there's something to undo. */
+class Note(val text: String, val undo: (() -> Unit)? = null)
 
 /** Arrivals for one stop, as the Stop tab (and each favourite) shows them. */
 data class StopArrivals(
@@ -174,8 +180,9 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     val now: StateFlow<Instant> = _now.asStateFlow()
 
     /** A short confirmation ("Added to favourites"), shown once. */
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    private val _message = MutableStateFlow<Note?>(null)
+    val message: StateFlow<Note?> = _message.asStateFlow()
+    private fun say(text: String, undo: (() -> Unit)? = null) { _message.value = Note(text, undo) }
 
     private val _bus = MutableStateFlow<BusDetail?>(null)
     val bus: StateFlow<BusDetail?> = _bus.asStateFlow()
@@ -203,11 +210,11 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
                     ?: d.row.copy(times = emptyList())
                 val l = line.await()
                 d.copy(row = row, line = l ?: d.line, loading = false, updatedAt = now,
-                    error = if (l == null && d.line == null) "Couldn't load the route" else null)
+                    error = if (l == null && d.line == null) tr("Couldn't load the route", "無法載入路線") else null)
             }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            d.copy(loading = false, error = "Couldn't refresh. Check your connection.")
+            d.copy(loading = false, error = tr("Couldn't refresh. Check your connection.", "無法更新，請檢查網絡連線。"))
         }
         // Only if the same bus is still open.
         _bus.update { cur -> if (cur != null && cur.stop.key == d.stop.key && cur.row.favKey(cur.stop.key) == d.row.favKey(d.stop.key)) result else cur }
@@ -236,7 +243,32 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         }
     }
 
+    private val _online = MutableStateFlow(true)
+    /** Whether the phone has a network at all: says "offline" rather than "couldn't load", and retries on return. */
+    val online: StateFlow<Boolean> = _online.asStateFlow()
+    private val connectivity = app.getSystemService(android.net.ConnectivityManager::class.java)
+    private val networkCallback = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) {
+            viewModelScope.launch {
+                _online.value = true
+                // Back online: anything that failed for want of a network tries again now, not at the next poll.
+                if (c.stops.stops.value.isEmpty() || c.stops.kmbError.value != null || c.stops.indexState.value is app.busarrivals.data.IndexState.Failed) c.stops.start()
+                restartPolling()
+            }
+        }
+        override fun onLost(network: android.net.Network) {
+            viewModelScope.launch { _online.value = connectivity?.activeNetwork != null }
+        }
+    }
+
+    override fun onCleared() {
+        runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
+        super.onCleared()
+    }
+
     init {
+        _online.value = connectivity?.activeNetwork != null
+        runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
         c.stops.start()
         viewModelScope.launch { c.settings.stop.first()?.let { if (_stop.value == null) _stop.value = it } }
         viewModelScope.launch { if (System.currentTimeMillis() - c.settings.lastUpdateCheck() > 3 * 3_600_000L) autoCheck() }
@@ -292,7 +324,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
                 RoutesState(c.catalog.load(force))
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                _routes.value.copy(loading = false, error = "Couldn't load the route list. Check your connection.")
+                _routes.value.copy(loading = false, error = tr("Couldn't load the route list. Check your connection.", "無法載入路線列表，請檢查網絡連線。"))
             }
         }
     }
@@ -303,10 +335,10 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         routeJob = viewModelScope.launch {
             val v = try {
                 val stops = c.catalog.stopsOf(r)
-                RouteView(r, stops, loading = false, error = if (stops.isEmpty()) "No stops listed for this direction" else null)
+                RouteView(r, stops, loading = false, error = if (stops.isEmpty()) tr("No stops listed for this direction", "此方向沒有巴士站資料") else null)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                RouteView(r, loading = false, error = "Couldn't load this route's stops. Check your connection.")
+                RouteView(r, loading = false, error = tr("Couldn't load this route's stops. Check your connection.", "無法載入此路線的巴士站，請檢查網絡連線。"))
             }
             if (_routeView.value?.info?.key == r.key) _routeView.value = v
         }
@@ -336,7 +368,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     /** A fix outside Hong Kong is ignored: nearby stops would be meaningless. */
     fun setLocation(p: LatLon?, recentre: Boolean = false) {
         if (p == null || !Geo.inHongKong(p)) {
-            if (recentre) _message.value = "You seem to be outside Hong Kong, so the map stays on Central"
+            if (recentre) say(tr("You seem to be outside Hong Kong, so the map stays on Central", "你似乎不在香港，地圖會停留在中環"))
             return
         }
         _location.value = p
@@ -371,7 +403,8 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
                 when (_tab.value) {
                     Tab.Stop -> refreshStop()
                     Tab.Favourites -> refreshFavourites()
-                    Tab.Home -> checkLive()
+                    // No stops yet (a first start offline, say): keep trying; start() skips while one is running.
+                    Tab.Home -> if (c.stops.stops.value.isEmpty()) c.stops.start() else checkLive()
                     else -> return@launch
                 }
                 delay(REFRESH_MS)
@@ -397,7 +430,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
         // Keep the last good times on screen; just say they couldn't be refreshed.
-        previous.copy(loading = false, error = "Couldn't refresh. Check your connection.")
+        previous.copy(loading = false, error = tr("Couldn't refresh. Check your connection.", "無法更新，請檢查網絡連線。"))
     }
 
     private suspend fun refreshStop() {
@@ -430,17 +463,20 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
 
     fun toggleFavStop(s: Stop) = viewModelScope.launch {
         val added = c.settings.toggleFavStop(FavStop.of(s))
-        _message.value = if (added) "Added ${s.name.of(settings.value.lang)} to favourites" else "Removed ${s.name.of(settings.value.lang)} from favourites"
+        val undo = { viewModelScope.launch { c.settings.toggleFavStop(FavStop.of(s)) }; Unit }
+        say(if (added) tr("Added ${s.name.of(settings.value.lang)} to favourites", "已收藏 ${s.name.of(settings.value.lang)}") else tr("Removed ${s.name.of(settings.value.lang)} from favourites", "已從收藏移除 ${s.name.of(settings.value.lang)}"), undo)
     }
 
     fun toggleFavRoute(s: Stop, r: RouteArrivals) = viewModelScope.launch {
-        val added = c.settings.toggleFavRoute(FavRoute(r.co, r.route, r.dir, r.serviceType, r.dest, FavStop.of(s)))
-        _message.value = if (added) "Added route ${r.route} to favourites" else "Removed route ${r.route} from favourites"
+        val fav = FavRoute(r.co, r.route, r.dir, r.serviceType, r.dest, FavStop.of(s))
+        val added = c.settings.toggleFavRoute(fav)
+        val undo = { viewModelScope.launch { c.settings.toggleFavRoute(fav) }; Unit }
+        say(if (added) tr("Added route ${r.route} to favourites", "已收藏路線 ${r.route}") else tr("Removed route ${r.route} from favourites", "已從收藏移除路線 ${r.route}"), undo)
     }
 
     fun removeFavRoute(f: FavRoute) = viewModelScope.launch {
         c.settings.toggleFavRoute(f)
-        _message.value = "Removed route ${f.route} from favourites"
+        say(tr("Removed route ${f.route} from favourites", "已從收藏移除路線 ${f.route}")) { viewModelScope.launch { c.settings.toggleFavRoute(f) } }
     }
 
     /** The stop for "CO:id", including merged-away ids. */
@@ -462,20 +498,20 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         val now = Instant.now()
         val target = AlertLogic.pickTarget(d.row.times, now, minutes)
         if (target == null) {
-            _message.value = if (d.row.times.isEmpty()) "No times for this bus yet, so there's nothing to watch"
-            else "Every listed bus is already within $minutes min"
+            say(if (d.row.times.isEmpty()) tr("No times for this bus yet, so there's nothing to watch", "此路線暫時沒有到站時間，無法設定提醒")
+            else tr("Every listed bus is already within $minutes min", "所有班次已在 $minutes 分鐘內到站"))
             return
         }
         AlertService.start(
             getApplication(),
             AlertRequest(c.stops.resolve(d.stop), d.row.co, d.row.route, d.row.dir, d.row.serviceType, d.row.dest, minutes, target.toEpochMilli()),
         )
-        _message.value = "We'll alert you when the ${AlertService.clock(target)} bus is $minutes min away"
+        say(tr("We'll alert you when the ${AlertService.clock(target)} bus is $minutes min away", "${AlertService.clock(target)} 班次還有 $minutes 分鐘到站時會提醒你"))
     }
 
     fun cancelAlert() {
         AlertService.cancel(getApplication())
-        _message.value = "Alert cancelled"
+        say(tr("Alert cancelled", "已取消提醒"))
     }
 
     /** Opens a bus page from an alert notification. */
@@ -496,6 +532,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     fun setTheme(v: ThemeMode) = viewModelScope.launch { c.settings.setTheme(v) }
     fun setDynamic(v: Boolean) = viewModelScope.launch { c.settings.setDynamic(v) }
     fun setLang(v: Lang) = viewModelScope.launch { c.settings.setLang(v) }
+    fun setUiLang(v: app.busarrivals.UiLang) = viewModelScope.launch { c.settings.setUiLang(v) }
     fun setAutoUpdate(v: Boolean) = viewModelScope.launch { c.settings.setAutoUpdate(v) }
     fun checkForUpdate() { viewModelScope.launch { c.updater.check() } }
     fun installUpdate(info: UpdateInfo) { viewModelScope.launch { c.updater.downloadAndInstall(info) } }

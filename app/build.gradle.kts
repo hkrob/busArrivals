@@ -18,8 +18,8 @@ android {
         applicationId = "app.busarrivals"
         minSdk = 26
         targetSdk = 37
-        versionCode = 15
-        versionName = "1.11.1"
+        versionCode = 16
+        versionName = "2.0.0"
     }
 
     signingConfigs {
@@ -35,8 +35,10 @@ android {
 
     buildTypes {
         release {
-            // Shrinking is off on purpose, as in robFX: an R8 problem would only show up on a device.
-            isMinifyEnabled = false
+            // Shrunk with R8 since 2.0.0 (15 MB to a few). An R8 problem only shows on a device, so each release build
+            // gets an emulator run before it ships: launch, every tab, a stop, a bus page, an alert and the widget.
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfigs.findByName("release")?.let { signingConfig = it }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

@@ -1,5 +1,6 @@
 package app.busarrivals.ui
 
+import app.busarrivals.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -22,6 +24,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.fillMaxSize
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,34 +56,11 @@ fun companyColor(co: Company): Color = when (co) {
 }
 
 /** robFX's big light titles: the selected tab large, the others smaller and faded. Scrolls on a narrow phone. */
-@Composable
-fun Tabs(selected: Tab, onSelect: (Tab) -> Unit) {
-    val pal = Pal.current
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        Tab.entries.forEach { t ->
-            Text(
-                t.title,
-                color = if (t == selected) pal.text else pal.subtext.copy(alpha = 0.7f),
-                fontSize = if (t == selected) 30.sp else 20.sp,
-                fontWeight = FontWeight.Light,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(end = 16.dp).clip(RoundedCornerShape(8.dp))
-                    .semantics { role = Role.Tab; this.selected = t == selected }
-                    .clickable { onSelect(t) },
-            )
-        }
-    }
-}
-
 /** The row above the tabs: a status dot and text on the left, actions on the right. */
 @Composable
 fun TopBar(status: String, statusColor: Color, onRefresh: (() -> Unit)?, detail: String? = null) {
     val pal = Pal.current
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 24.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(statusColor))
         Spacer(Modifier.size(8.dp))
         if (detail == null) {
@@ -88,7 +71,7 @@ fun TopBar(status: String, statusColor: Color, onRefresh: (() -> Unit)?, detail:
                 Text(detail, color = pal.subtext, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (onRefresh != null) IconBtn(Icons.Outlined.Refresh, "Refresh", onRefresh, pal.keyText)
+        if (onRefresh != null) IconBtn(Icons.Outlined.Refresh, tr("Refresh", "重新整理"), onRefresh, pal.keyText)
     }
 }
 
@@ -113,7 +96,7 @@ fun Header(text: String, modifier: Modifier = Modifier) {
 fun SortBar(options: List<String>, selected: Int, onTap: (Int) -> Unit) {
     val pal = Pal.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("SORT", color = pal.subtext, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, end = 4.dp))
+        Text(tr("SORT", "排序"), color = pal.subtext, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, end = 4.dp))
         options.forEachIndexed { i, label ->
             val sel = i == selected
             Box(
@@ -194,4 +177,26 @@ fun EmptyState(title: String, body: String, action: String? = null, onAction: ()
             }
         }
     }
+}
+
+/**
+ * Pull down to refresh. The spinner shows for the user's own pull only, not for the 30-second background refresh,
+ * and stays until [onRefresh]'s job is done.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun Refreshable(onRefresh: () -> kotlinx.coroutines.Job, content: @Composable () -> Unit) {
+    var refreshing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            refreshing = true
+            scope.launch {
+                onRefresh().join()
+                refreshing = false
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) { content() }
 }

@@ -30,6 +30,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +55,7 @@ import app.busarrivals.data.Stop
 import app.busarrivals.data.ThemeMode
 import app.busarrivals.ui.AboutActions
 import app.busarrivals.ui.greeting
+import app.busarrivals.ui.Refreshable
 import app.busarrivals.ui.LiveLevel
 import app.busarrivals.ui.liveStatus
 import app.busarrivals.ui.stopsUpdatedLabel
@@ -69,7 +72,6 @@ import app.busarrivals.ui.HomeUi
 import app.busarrivals.ui.StopActions
 import app.busarrivals.ui.StopContent
 import app.busarrivals.ui.StopUi
-import app.busarrivals.ui.Tabs
 import app.busarrivals.ui.TopBar
 import app.busarrivals.ui.theme.BusTheme
 import app.busarrivals.ui.theme.Pal
@@ -81,7 +83,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.text.NumberFormat
 
-private fun plural(n: Int, one: String, many: String = one + "s") = "$n " + if (n == 1) one else many
+private fun plural(n: Int, one: String, many: String = one + "s", zh: String) = "$n " + tr(if (n == 1) one else many, zh)
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -131,6 +133,9 @@ class MainActivity : ComponentActivity() {
         openFromWidget(intent)
     }
 
+    /** Whether location is allowed, as state: Home offers it until it is. */
+    private var locationGranted by androidx.compose.runtime.mutableStateOf(false)
+
     private fun hasLocationPermission() =
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -142,7 +147,7 @@ class MainActivity : ComponentActivity() {
         val lm = getSystemService(LOCATION_SERVICE) as LocationManager
         val providers = lm.getProviders(true)
         if (providers.isEmpty()) {
-            if (recentre) Toast.makeText(this, "Location is turned off", Toast.LENGTH_SHORT).show()
+            if (recentre) Toast.makeText(this, tr("Location is turned off", "定位服務已關閉"), Toast.LENGTH_SHORT).show()
             return
         }
         providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }?.let {
@@ -156,7 +161,7 @@ class MainActivity : ComponentActivity() {
         runCatching {
             LocationManagerCompat.getCurrentLocation(lm, provider, null as android.os.CancellationSignal?, ContextCompat.getMainExecutor(this), androidx.core.util.Consumer<android.location.Location?> { loc ->
                 if (loc != null) vm.setLocation(LatLon(loc.latitude, loc.longitude), recentre)
-                else if (recentre && vm.location.value == null) Toast.makeText(this, "Couldn't find your location", Toast.LENGTH_SHORT).show()
+                else if (recentre && vm.location.value == null) Toast.makeText(this, tr("Couldn't find your location", "找不到你的位置"), Toast.LENGTH_SHORT).show()
             })
         }
     }
@@ -178,14 +183,15 @@ class MainActivity : ComponentActivity() {
             }
             val recentreAfterGrant = remember { booleanArrayOf(false) }
             val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+                locationGranted = hasLocationPermission()
                 if (granted.values.any { it }) fetchLocation(recentre = true)
-                else if (recentreAfterGrant[0]) Toast.makeText(this, "Without location, the map starts in Central", Toast.LENGTH_SHORT).show()
+                else if (recentreAfterGrant[0]) Toast.makeText(this, tr("Without location, the map starts in Central", "沒有定位，地圖會從中環開始"), Toast.LENGTH_SHORT).show()
             }
             // Alerts need notifications: asked for when the bell is first used, then the alert is set.
             val pendingAlert = remember { intArrayOf(0) }
             val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
                 if (ok) vm.setAlert(pendingAlert[0])
-                else Toast.makeText(this, "Allow notifications to get arrival alerts", Toast.LENGTH_LONG).show()
+                else Toast.makeText(this, tr("Allow notifications to get arrival alerts", "請允許通知以接收到站提醒"), Toast.LENGTH_LONG).show()
             }
             setAlertAction = { minutes ->
                 if (app.busarrivals.alert.AlertService.canPost(this)) vm.setAlert(minutes)
@@ -194,18 +200,31 @@ class MainActivity : ComponentActivity() {
             val askLocation = {
                 locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             }
-            LaunchedEffect(Unit) {
-                if (hasLocationPermission()) fetchLocation(recentre = false) else askLocation()
-            }
-            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { container.updater.recheckPermission() }
+            // Location is offered on Home (and by the locate button) rather than asked for at launch.
+            LaunchedEffect(Unit) { if (hasLocationPermission()) fetchLocation(recentre = false) }
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { container.updater.recheckPermission(); locationGranted = hasLocationPermission() }
             LifecycleEventEffect(Lifecycle.Event.ON_START) { container.updater.visible = true; vm.setForeground(true) }
             LifecycleEventEffect(Lifecycle.Event.ON_STOP) { container.updater.visible = false; vm.setForeground(false) }
 
+            // Messages appear as a snackbar above the bottom bar, with Undo where there's something to undo.
             val message by vm.message.collectAsState()
+            val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
             LaunchedEffect(message) {
-                message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_SHORT).show(); vm.messageShown() }
+                val note = message ?: return@LaunchedEffect
+                // Cleared only once shown: clearing first would change this effect's key and cancel the snackbar.
+                // A newer message does cancel it, which is right: the newest one shows.
+                snackbar.currentSnackbarData?.dismiss()
+                val result = snackbar.showSnackbar(
+                    note.text, actionLabel = if (note.undo != null) tr("Undo", "復原") else null,
+                    duration = androidx.compose.material3.SnackbarDuration.Short,
+                )
+                if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) note.undo?.invoke()
+                vm.messageShown()
             }
 
+            // The app's language: everything below is rebuilt when it changes.
+            app.busarrivals.Tr.apply(settings.uiLang)
+            androidx.compose.runtime.key(app.busarrivals.Tr.zh) {
             BusTheme(settings.theme, settings.dynamicColor) {
                 val tab by vm.tab.collectAsState()
                 val bus by vm.bus.collectAsState()
@@ -220,8 +239,29 @@ class MainActivity : ComponentActivity() {
                 }
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Pal.current.bg), contentAlignment = Alignment.TopCenter) {
                     val landscape = maxWidth > maxHeight
-                    Box(Modifier.fillMaxHeight().widthIn(max = if (landscape) 1000.dp else 640.dp).fillMaxWidth().statusBarsPadding().navigationBarsPadding()) {
-                        val openBus = bus
+                    androidx.compose.foundation.layout.Row(Modifier.fillMaxHeight().widthIn(max = if (landscape) 1100.dp else 640.dp).fillMaxWidth().statusBarsPadding().navigationBarsPadding()) {
+                    if (landscape) app.busarrivals.ui.SideNav(tab, vm::selectTab)
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                    val lastBus = remember { androidx.compose.runtime.mutableStateOf(bus) }
+                    if (bus != null) lastBus.value = bus
+                    Box(Modifier.weight(1f)) {
+                    // Opening a bus slides its page in over the tab; changing tabs cross-fades.
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = bus?.let { "bus" } ?: tab.name,
+                        transitionSpec = {
+                            val fade = androidx.compose.animation.core.tween<Float>(180)
+                            if (targetState == "bus") {
+                                (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(240)) { it / 5 } + androidx.compose.animation.fadeIn(fade)) togetherWith androidx.compose.animation.fadeOut(fade)
+                            } else if (initialState == "bus") {
+                                androidx.compose.animation.fadeIn(fade) togetherWith (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(240)) { it / 5 } + androidx.compose.animation.fadeOut(fade))
+                            } else {
+                                androidx.compose.animation.fadeIn(fade) togetherWith androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                            }
+                        },
+                        label = "screen",
+                    ) { screen ->
+                        // While the bus page slides out, keep drawing the bus it showed.
+                        val openBus = if (screen == "bus") (bus ?: lastBus.value) else null
                         if (openBus != null) {
                             val favRoutes by vm.favRoutes.collectAsState()
                             val favStopsNow by vm.favStops.collectAsState()
@@ -233,6 +273,7 @@ class MainActivity : ComponentActivity() {
                             }
                             val settings by vm.settings.collectAsState()
                             val now by vm.now.collectAsState()
+                            Refreshable({ vm.refresh() }) {
                             app.busarrivals.ui.BusContent(
                                 app.busarrivals.ui.BusUi(
                                     openBus, settings.lang, now, favRoutes.any { it.key == openBus.row.favKey(openBus.stop.key) }, favStopKeys,
@@ -263,11 +304,19 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                             )
+                            }
                         } else {
-                            Screens(tab, dark, askLocation = { recentreAfterGrant[0] = true; askLocation() })
+                            Screens(Tab.valueOf(screen.takeIf { it != "bus" } ?: tab.name), dark, askLocation = { recentreAfterGrant[0] = true; askLocation() })
                         }
                     }
+                    androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+                    }
+                    // Always there, the bus page included: a tab closes the bus page and goes to that tab.
+                    if (!landscape) app.busarrivals.ui.BottomNav(tab, vm::selectTab)
+                    }
+                    }
                 }
+            }
             }
         }
     }
@@ -285,6 +334,7 @@ class MainActivity : ComponentActivity() {
         val stops by vm.stops.collectAsState()
         val stopsUpdatedAt by vm.stopsUpdatedAt.collectAsState()
         val live by vm.live.collectAsState()
+        val online by vm.online.collectAsState()
         val (liveText, liveLevel) = liveStatus(live, now)
         val arrivals by vm.arrivals.collectAsState()
         val update by vm.updateState.collectAsState()
@@ -292,12 +342,13 @@ class MainActivity : ComponentActivity() {
 
         val (status, color) = when (tab) {
             Tab.Home -> when {
-                kmbError != null -> kmbError!! to pal.negative
+                kmbError != null && stops.isEmpty() && !online -> tr("Offline · bus stops will load once you're online", "離線 · 連線後會載入巴士站") to pal.negative
+                kmbError != null -> kmbError!! + tr(" · trying again", " · 正在重試") to pal.negative
                 index is IndexState.Building -> (index as IndexState.Building).let { b ->
-                    (if (b.total > 0) "Loading Citybus stops ${b.done * 100 / b.total}%" else "Loading Citybus stops…") to pal.warning
+                    (if (b.total > 0) tr("Loading Citybus stops ", "正在載入城巴巴士站 ") + "${b.done * 100 / b.total}%" else tr("Loading Citybus stops…", "正在載入城巴巴士站…")) to pal.warning
                 }
                 index is IndexState.Failed -> (index as IndexState.Failed).message to pal.warning
-                stops.isEmpty() -> "Loading bus stops…" to pal.warning
+                stops.isEmpty() -> tr("Loading bus stops…", "正在載入巴士站…") to pal.warning
                 else -> greeting(now) to when (liveLevel) {
                     LiveLevel.Live -> pal.positive
                     LiveLevel.Down -> pal.negative
@@ -305,20 +356,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
             Tab.Stop -> when {
-                arrivals.error != null -> "Offline · showing last times" to pal.negative
-                arrivals.updatedAt != null -> "Live · " + updatedLabel(arrivals.updatedAt!!).lowercase() to pal.positive
-                else -> "Loading…" to pal.warning
+                arrivals.error != null -> tr("Offline · showing last times", "離線 · 顯示最後取得的時間") to pal.negative
+                arrivals.updatedAt != null -> tr("Live · ", "實時 · ") + updatedLabel(arrivals.updatedAt!!).lowercase() to pal.positive
+                vm.stop.collectAsState().value == null -> tr("Choose a stop to see its buses", "選擇巴士站以查看班次") to pal.accent
+                else -> tr("Loading…", "載入中…") to pal.warning
             }
             Tab.Routes -> {
                 val rs by vm.routes.collectAsState()
                 when {
-                    rs.loading && rs.all.isEmpty() -> "Loading routes…" to pal.warning
-                    rs.error != null -> (if (rs.all.isEmpty()) rs.error!! else "Offline · saved route list") to pal.negative
-                    else -> "${NumberFormat.getIntegerInstance().format(rs.all.map { it.co to it.route }.distinct().size)} routes · KMB + Citybus" to pal.positive
+                    rs.loading && rs.all.isEmpty() -> tr("Loading routes…", "正在載入路線…") to pal.warning
+                    rs.error != null -> (if (rs.all.isEmpty()) rs.error!! else tr("Offline · saved route list", "離線 · 已儲存的路線列表")) to pal.negative
+                    else -> NumberFormat.getIntegerInstance().format(rs.all.map { it.co to it.route }.distinct().size) + tr(" routes · KMB + Citybus", " 條路線 · 九巴 + 城巴") to pal.positive
                 }
             }
-            Tab.Favourites -> "${plural(favStops.size, "stop")} · ${plural(favRoutes.size, "bus", "buses")}" to pal.accent
-            Tab.About -> "Version ${vm.currentVersion}" to (if (update is UpdateState.Available) pal.warning else pal.positive)
+            Tab.Favourites -> "${plural(favStops.size, "stop", zh = "個巴士站")} · ${plural(favRoutes.size, "bus", "buses", zh = "條路線")}" to pal.accent
+            Tab.About -> tr("Version ", "版本 ") + vm.currentVersion to (if (update is UpdateState.Available) pal.warning else pal.positive)
         }
         val header: @Composable () -> Unit = {
             Column {
@@ -326,7 +378,7 @@ class MainActivity : ComponentActivity() {
                 val homeReady = tab == Tab.Home && kmbError == null && index !is IndexState.Building && index !is IndexState.Failed && stops.isNotEmpty()
                 val detail = if (homeReady) liveText else null
                 TopBar(status, color, onRefresh = if (tab == Tab.Stop || tab == Tab.Favourites || tab == Tab.Routes) ({ vm.refresh() }) else null, detail = detail)
-                Tabs(tab, vm::selectTab)
+                app.busarrivals.ui.TabTitle(tab)
             }
         }
 
@@ -338,7 +390,7 @@ class MainActivity : ComponentActivity() {
                 val from = me ?: camera.center
                 val nearby = remember(stops, from.lat, from.lon) { Geo.nearest(stops, from, 8) }
                 HomeContent(
-                    HomeUi(nearby, me != null, favKeys, lang, camera.zoom < HkMap.MIN_STOP_ZOOM, me != null, stops.isEmpty()),
+                    HomeUi(nearby, me != null, favKeys, lang, camera.zoom < HkMap.MIN_STOP_ZOOM, me != null, stops.isEmpty(), offline = !online, offerLocation = !locationGranted),
                     object : HomeActions {
                         override fun open(s: Stop) = vm.openStop(s)
                         override fun toggleFavourite(s: Stop) { vm.toggleFavStop(s) }
@@ -359,6 +411,7 @@ class MainActivity : ComponentActivity() {
                 val stop by vm.stop.collectAsState()
                 val me by vm.location.collectAsState()
                 val s = stop
+                Refreshable({ vm.refresh() }) {
                 StopContent(
                     StopUi(
                         stop = s, lang = lang, arrivals = arrivals, sort = settings.sort, now = now,
@@ -378,6 +431,7 @@ class MainActivity : ComponentActivity() {
                     header,
                     map = s?.let { st -> { mod -> app.busarrivals.ui.StopMap(st, me, dark, lang, pal.accent, mod) } },
                 )
+                }
             }
             Tab.Routes -> {
                 val rs by vm.routes.collectAsState()
@@ -401,6 +455,7 @@ class MainActivity : ComponentActivity() {
             }
             Tab.Favourites -> {
                 val favArrivals by vm.favArrivals.collectAsState()
+                Refreshable({ vm.refresh() }) {
                 FavouritesContent(
                     FavouritesUi(favStops, favRoutes, favArrivals, lang, now),
                     object : FavouritesActions {
@@ -412,17 +467,19 @@ class MainActivity : ComponentActivity() {
                     },
                     header,
                 )
+                }
             }
             Tab.About -> {
                 val releases = remember { app.busarrivals.about.Changelog.load(this) }
                 AboutContent(
                     AboutUi(vm.currentVersion, releases, settings, update,
-                        stopList = if (stops.isEmpty()) null else "${NumberFormat.getIntegerInstance().format(stops.size)} stops · " +
-                            (stopsUpdatedAt?.let { stopsUpdatedLabel(java.time.Instant.ofEpochMilli(it), now) } ?: "saved on this phone")),
+                        stopList = if (stops.isEmpty()) null else NumberFormat.getIntegerInstance().format(stops.size) + tr(" stops · ", " 個巴士站 · ") +
+                            (stopsUpdatedAt?.let { stopsUpdatedLabel(java.time.Instant.ofEpochMilli(it), now) } ?: tr("saved on this phone", "已儲存在此手機"))),
                     object : AboutActions {
                         override fun setTheme(t: ThemeMode) { vm.setTheme(t) }
                         override fun setDynamic(v: Boolean) { vm.setDynamic(v) }
                         override fun setLang(l: Lang) { vm.setLang(l) }
+                        override fun setUiLang(l: app.busarrivals.UiLang) { vm.setUiLang(l) }
                         override fun setAutoUpdate(v: Boolean) { vm.setAutoUpdate(v) }
                         override fun checkForUpdate() = vm.checkForUpdate()
                         override fun install(info: UpdateInfo) = vm.installUpdate(info)

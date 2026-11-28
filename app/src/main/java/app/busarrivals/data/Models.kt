@@ -1,12 +1,16 @@
 package app.busarrivals.data
 
+import app.busarrivals.tr
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.Instant
 
 internal val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
-enum class ThemeMode(val label: String) { System("Auto"), Light("Light"), Dark("Dark"), Amoled("AMOLED") }
+enum class ThemeMode(private val en: String, private val zh: String) {
+    System("Auto", "自動"), Light("Light", "淺色"), Dark("Dark", "深色"), Amoled("AMOLED", "純黑");
+    val label get() = tr(en, zh)
+}
 
 /** How stop names and destinations are shown. [Both] puts the Chinese under the English. */
 enum class Lang(val label: String) { En("English"), Tc("繁體中文"), Both("Both 兩者") }
@@ -15,6 +19,9 @@ enum class Lang(val label: String) { En("English"), Tc("繁體中文"), Both("Bo
 enum class Company(val label: String, val short: String) {
     KMB("KMB / LWB", "KMB"),
     CTB("Citybus", "CTB"),
+    ;
+    /** The operator's name in the app's language. */
+    val name2 get() = when (this) { KMB -> tr("KMB / LWB", "九巴／龍運"); CTB -> tr("Citybus", "城巴") }
 }
 
 /** Text the government feeds give in both languages. */

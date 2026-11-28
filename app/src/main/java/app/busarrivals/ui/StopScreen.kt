@@ -1,5 +1,7 @@
 package app.busarrivals.ui
 
+import androidx.compose.animation.togetherWith
+import app.busarrivals.tr
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,7 +76,7 @@ interface StopActions {
 private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
 
 /** "Updated 14:41:05" in the phone's own time zone. */
-fun updatedLabel(t: Instant): String = "Updated " + clock.format(t.atZone(ZoneId.systemDefault()))
+fun updatedLabel(t: Instant): String = tr("Updated ", "更新於 ") + clock.format(t.atZone(ZoneId.systemDefault()))
 
 /** The small map of a stop, with a tap target over it that opens the full map. */
 @Composable
@@ -88,11 +90,11 @@ fun StopMapCard(map: @Composable (Modifier) -> Unit, onOpen: () -> Unit) {
         // Over the map: the map itself ignores touches, so the page still scrolls through it.
         Box(
             Modifier.fillMaxSize()
-                .clickable(onClickLabel = "Open the full map") { onOpen() }
-                .semantics { contentDescription = "Map showing where this stop is" },
+                .clickable(onClickLabel = tr("Open the full map", "打開完整地圖")) { onOpen() }
+                .semantics { contentDescription = tr("Map showing where this stop is", "顯示巴士站位置的地圖") },
         )
         Text(
-            "Open map", color = pal.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            tr("Open map", "打開地圖"), color = pal.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(50)).background(pal.accent).padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
@@ -106,7 +108,7 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
         item(key = "#header") { header() }
         if (stop == null) {
             item(key = "#none") {
-                EmptyState("No stop chosen", "Pick a bus stop on the map, or from your favourites, to see the next buses.", "Open the map", actions::goHome)
+                EmptyState(tr("No stop chosen", "未選擇巴士站"), tr("Pick a bus stop on the map, or from your favourites, to see the next buses.", "在地圖或收藏中選擇巴士站，查看下一班車。"), tr("Open the map", "打開地圖"), actions::goHome)
             }
             return@LazyColumn
         }
@@ -119,7 +121,7 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
                     }
                     IconBtn(
                         if (ui.isFavourite) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                        if (ui.isFavourite) "Remove stop from favourites" else "Add stop to favourites",
+                        if (ui.isFavourite) tr("Remove stop from favourites", "從收藏移除此站") else tr("Add stop to favourites", "收藏此站"),
                         actions::toggleFavStop,
                         if (ui.isFavourite) pal.warning else pal.keyText,
                     )
@@ -128,7 +130,7 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CompanyTag(stop.co)
                     val bits = listOfNotNull(
-                        ui.distance?.let { Geo.distanceLabel(it) + " away" },
+                        ui.distance?.let { tr("", "距離 ") + Geo.distanceLabel(it) + tr(" away", "") },
                         ui.arrivals.updatedAt?.let { updatedLabel(it) },
                     )
                     Text(bits.joinToString(" · "), color = pal.subtext, fontSize = 14.sp)
@@ -145,20 +147,20 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
             item(key = "#empty") {
                 when {
                     ui.arrivals.loading || (ui.arrivals.updatedAt == null && ui.arrivals.error == null) ->
-                        Text("Loading arrivals…", color = pal.subtext, fontSize = 15.sp, modifier = Modifier.padding(24.dp))
+                        Text(tr("Loading arrivals…", "正在載入到站時間…"), color = pal.subtext, fontSize = 15.sp, modifier = Modifier.padding(24.dp))
                     ui.waitingForIndex ->
-                        EmptyState("Still loading Citybus stops", "Citybus routes for this stop will show once the stop list has finished loading.")
+                        EmptyState(tr("Still loading Citybus stops", "仍在載入城巴巴士站"), tr("Citybus routes for this stop will show once the stop list has finished loading.", "巴士站列表載入完成後，會顯示此站的城巴路線。"))
                     ui.arrivals.updatedAt != null ->
-                        EmptyState("No buses due", "No route at this stop has an arrival time right now. Late at night, services may have finished.")
+                        EmptyState(tr("No buses due", "暫時沒有班次"), tr("No route at this stop has an arrival time right now. Late at night, services may have finished.", "此站暫時沒有路線提供到站時間。深夜時段，服務可能已經結束。"))
                 }
             }
         }
-        items(rows, key = { "${it.co}:${it.route}:${it.dir}:${it.serviceType}" }) { r ->
+        items(rows, key = { "${it.co}:${it.route}:${it.dir}:${it.serviceType}" }) { r -> Column(Modifier.animateItem()) {
             ArrivalRow(r, ui.lang, ui.now, favourite = r.favKey(stop.key) in ui.favRouteKeys, onClick = { actions.openBus(r) }, onLongPress = { actions.toggleFavRoute(r) })
             HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
-        }
+        } }
         if (rows.isNotEmpty()) item(key = "#hint") {
-            Text("Tap a bus for its route. Touch and hold to add it to favourites.", color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+            Text(tr("Tap a bus for its route. Touch and hold to add it to favourites.", "輕按路線查看詳情；按住可加入收藏。"), color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
         }
     }
 }
@@ -170,13 +172,13 @@ fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, o
     val next = r.next
     val later = r.times.drop(1).take(2).map { Arrivals.minutes(it, now) }
     val detail = when {
-        later.isNotEmpty() -> "then " + later.joinToString(", ") + " min"
+        later.isNotEmpty() -> tr("then ", "其後 ") + later.joinToString(", ") + tr(" min", " 分鐘")
         else -> r.remark.of(lang)
     }
-    val spoken = "Route ${r.route} to ${r.dest.of(lang)}, " + (next?.let { Arrivals.label(it, now) } ?: "no time given") + if (favourite) ", favourite" else ""
+    val spoken = tr("Route ", "路線 ") + r.route + tr(" to ", " 往 ") + r.dest.of(lang) + ", " + (next?.let { Arrivals.label(it, now) } ?: tr("no time given", "沒有時間")) + if (favourite) tr(", favourite", "，已收藏") else ""
     Row(
         Modifier.fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongPress, onLongClickLabel = if (favourite) "Remove from favourites" else "Add to favourites")
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress, onLongClickLabel = if (favourite) tr("Remove from favourites", "從收藏移除") else tr("Add to favourites", "加入收藏"))
             .semantics(mergeDescendants = true) { contentDescription = spoken }
             .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -193,18 +195,24 @@ fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, o
             if (sub.isNotBlank()) Text(sub, color = pal.subtext, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
-        if (next != null) {
-            val m = Arrivals.minutes(next, now)
-            if (m == 0L) {
-                Text("Due", color = pal.positive, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            } else {
-                Row(verticalAlignment = Alignment.Bottom) {
+        // The minutes roll down as they count down, so a change catches the eye without a jump.
+        androidx.compose.animation.AnimatedContent(
+            targetState = next?.let { Arrivals.minutes(it, now) },
+            transitionSpec = {
+                (androidx.compose.animation.slideInVertically { -it / 2 } + androidx.compose.animation.fadeIn()) togetherWith
+                    (androidx.compose.animation.slideOutVertically { it / 2 } + androidx.compose.animation.fadeOut())
+            },
+            contentAlignment = Alignment.CenterEnd,
+            label = "minutes",
+        ) { m ->
+            when (m) {
+                null -> Text("—", color = pal.subtext, fontSize = 24.sp, fontWeight = FontWeight.Light)
+                0L -> Text(tr("Due", "即將到站"), color = pal.positive, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                else -> Row(verticalAlignment = Alignment.Bottom) {
                     Text("$m", color = pal.text, fontSize = 32.sp, fontWeight = FontWeight.Light)
-                    Text(" min", color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+                    Text(tr(" min", " 分鐘"), color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
                 }
             }
-        } else {
-            Text("—", color = pal.subtext, fontSize = 24.sp, fontWeight = FontWeight.Light)
         }
     }
 }

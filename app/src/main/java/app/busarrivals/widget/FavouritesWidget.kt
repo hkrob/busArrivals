@@ -1,5 +1,6 @@
 package app.busarrivals.widget
 
+import app.busarrivals.tr
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -233,25 +234,25 @@ fun WidgetContent(context: Context, m: WidgetModel, size: DpSize) {
     ) {
         Column(GlanceModifier.fillMaxSize()) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Favourite buses", style = TextStyle(color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.defaultWeight())
+                Text(tr("Favourite buses", "收藏的路線"), style = TextStyle(color = c.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.defaultWeight())
                 Text(
                     when {
                         m.updatedAt == null -> ""
-                        m.stale -> "Offline · " + clock(m.updatedAt)
-                        else -> "Updated " + clock(m.updatedAt)
+                        m.stale -> tr("Offline · ", "離線 · ") + clock(m.updatedAt)
+                        else -> tr("Updated ", "更新於 ") + clock(m.updatedAt)
                     },
                     style = TextStyle(color = c.sub, fontSize = 11.sp), maxLines = 1,
                 )
                 Spacer(GlanceModifier.width(4.dp))
                 Image(
-                    ImageProvider(R.drawable.ic_refresh), "Refresh",
+                    ImageProvider(R.drawable.ic_refresh), tr("Refresh", "重新整理"),
                     colorFilter = ColorFilter.tint(c.sub),
                     modifier = GlanceModifier.size(32.dp).padding(6.dp).clickable(actionRunCallback<RefreshAction>()),
                 )
             }
             if (m.rows.isEmpty()) {
                 Text(
-                    "No favourite buses yet. In the app, touch and hold a bus on a stop's arrivals to add it.",
+                    tr("No favourite buses yet. In the app, touch and hold a bus on a stop's arrivals to add it.", "未有收藏的路線。在應用程式的巴士站到站時間中，按住路線即可加入。"),
                     style = TextStyle(color = c.sub, fontSize = 13.sp), modifier = GlanceModifier.padding(top = 6.dp),
                 )
             } else {
@@ -285,7 +286,7 @@ private fun WidgetRowView(context: Context, r: WidgetRow, c: WColors, nowMs: Lon
                 times.firstOrNull()?.let(::clock) ?: r.remark.ifBlank { "—" }.take(14),
                 style = TextStyle(color = if (times.isEmpty()) c.sub else c.accent, fontSize = if (times.isEmpty()) 12.sp else 17.sp, fontWeight = FontWeight.Bold), maxLines = 1,
             )
-            if (times.size > 1) Text("then " + clock(times[1]), style = TextStyle(color = c.sub, fontSize = 11.sp), maxLines = 1)
+            if (times.size > 1) Text(tr("then ", "其後 ") + clock(times[1]), style = TextStyle(color = c.sub, fontSize = 11.sp), maxLines = 1)
         }
     }
 }
