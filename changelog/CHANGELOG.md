@@ -2,53 +2,72 @@
 
 Newest first. Each "## version" section is used for that version's GitHub release notes
 and for "What's new" on the app's About tab, so write it for people, not for developers.
+The "> " line under each heading is a short summary; What's new shows only that for older releases.
+
+## 1.11.1
+> A shorter What's new
+- What's new on the About tab is shorter: this version in full, then a one-line summary of each of the three before it, with a link to every release.
 
 ## 1.11.0
+> Live arrival status on Home; stop list age moves to About
 - Under the greeting, Home now tells you whether live arrival times are up to date. It checks both companies every 30 seconds while Home is open, and says so if KMB or Citybus isn't answering or you're offline.
 - When the list of bus stops was last updated is now on the About tab, under Data.
 
 ## 1.10.0
+> A greeting on Home
 - Home now greets you (good morning, afternoon or evening) and shows when the list of bus stops was last updated, under the number of stops.
 
 ## 1.9.2
+> Lighter return to the app; a rare stop-list fix
 - Coming back to the app is lighter: checking whether the list of bus stops needs updating no longer reads the whole list from storage each time.
 - Fixed a rare case where two stop-list updates at once could leave the app without KMB stops until the next day's update.
 
 ## 1.9.1
+> Stop list stays current while the app is open
 - The list of bus stops now also updates when you come back to the app, not only when it starts, so it keeps up with the daily list even if the app stays open for days.
 
 ## 1.9.0
+> Tap a stop on a bus's route to see its map
 - On a bus's page, tap any stop on the route to see where it is: a small map opens right under it (tap the stop again to close it, or the map to open the full map there).
 
 ## 1.8.0
+> Stop map on a bus's page
 - The small stop map is now on a bus's page too, so tapping a stop anywhere (on a route in the Routes tab, or from Favourites) shows where it is. Tap the map to open the full map there.
 
 ## 1.7.0
+> A small map on each stop's page
 - A stop's page now has a small map showing exactly where the stop is. Tap it to open the full map there, with the stop marked by a large pin.
 
 ## 1.6.0
+> Search stops by name
 - The Routes tab's search now finds bus stops by name too, in English or Chinese. "Peking Rd" finds Peking Road; the nearest stops come first. Tap a stop to see its buses, or touch and hold to add it to favourites.
 
 ## 1.5.0
+> Stop names in English and Chinese together
 - Stop names in both languages: on the About tab, choose "Both 兩者" to see each stop name and destination in English with the Chinese underneath. The map's own labels stay in English.
 
 ## 1.4.0
+> Arrival alerts, a home-screen widget, merged duplicate stops
 - Arrival alerts: on a bus's page, tap the bell and choose 2, 5, 10 or 15 minutes. You get a notification when that bus is that close, even with the app closed. Cancel any time from the page or the notification.
 - Home-screen widget: your favourite buses with their next times, soonest first. It refreshes every 15 minutes, has its own refresh button, and tapping a bus opens its page.
 - Stops listed twice by KMB at the same spot are now one stop showing all of its buses (about 1,000 fewer duplicates on the map and in the nearest list). Favourites saved on a duplicate move over automatically.
 - Fixed: opening Favourites straight after starting the app could show "Loading" for up to 30 seconds.
 
 ## 1.3.0
+> Routes tab
 - New Routes tab: search any KMB / LWB or Citybus route by number, filter by company, and see its stops in order. Tap a stop for that bus's arrivals there; "Other direction" flips the route.
 - Touch and hold a stop on a bus's route, or in the Routes tab, to add it to your favourite stops. Favourite stops are marked with a star.
 
 ## 1.2.0
+> A page for each bus
 - Tap a bus to open its own page: the next three arrivals at your stop, then the whole route. Stops the bus has already passed are greyed out and folded away, the bus is shown where it is now, and stops still to come have their times (for Citybus, up to a few stops after yours). Works from the Bus stop tab and from Favourites.
 
 ## 1.1.0
+> Faster first start
 - Faster first start: the full list of bus stops now comes as one small daily download, so Citybus stops appear straight away instead of after about a minute. If that download isn't available, the app builds the list itself as before.
 
 ## 1.0.0
+> First release
 - Home: a map of the bus stops around you, on the Lands Department's map, with the nearest stops listed underneath. Tap a stop for its next buses; touch and hold to add it to favourites.
 - Bus stop: the stop's name and every route's next arrival, soonest first, refreshed every 30 seconds. Sort by route instead if you prefer.
 - Favourites: your saved stops and buses, with their next times.

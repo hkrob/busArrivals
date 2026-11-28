@@ -32,4 +32,17 @@ class ChangelogTest {
         assertTrue(releases.all { it.items.isNotEmpty() })
         assertEquals("duplicate versions in the changelog", releases.size, releases.map { it.version }.toSet().size)
     }
+
+    @Test fun theSummaryLineBelongsToItsRelease() {
+        val r = Changelog.parse("## 1.2.0\n> Faster map\n- one\n\n## 1.1.0\n- older\n> not a summary after the bullets\n")
+        assertEquals("Faster map", r[0].summary)
+        assertEquals(listOf("one"), r[0].items)
+        assertEquals(null, r[1].summary)
+    }
+
+    /** What's new shows older releases by their summary alone, so every entry needs one. */
+    @Test fun everyReleaseHasAShortSummary() {
+        val missing = Changelog.parse(file.readText()).filter { it.summary.isNullOrBlank() || it.summary!!.length > 70 }.map { it.version }
+        assertEquals("entries without a \"> \" summary line of 70 characters or fewer", emptyList<String>(), missing)
+    }
 }

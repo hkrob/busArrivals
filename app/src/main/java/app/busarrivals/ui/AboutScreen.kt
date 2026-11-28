@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.busarrivals.about.Release
@@ -128,7 +130,9 @@ fun AboutContent(ui: AboutUi, actions: AboutActions, header: @Composable () -> U
         if (ui.releases.isEmpty()) {
             item(key = "#none") { Text("No release notes available.", color = pal.subtext, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
         }
-        items(ui.releases.take(6), key = { it.version }) { r ->
+        // The latest release in full, then the three before it by their one-line summaries.
+        itemsIndexed(ui.releases.take(4), key = { _, r -> r.version }) { n, r ->
+            val full = n == 0
             Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(r.version, color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -140,13 +144,18 @@ fun AboutContent(ui: AboutUi, actions: AboutActions, header: @Composable () -> U
                         )
                     }
                 }
-                r.items.forEach { i ->
+                if (full || r.summary == null) r.items.forEach { i ->
                     Row(Modifier.padding(top = 4.dp)) {
                         Text("•", color = pal.subtext, fontSize = 14.sp, modifier = Modifier.width(16.dp))
                         Text(i, color = pal.subtext, fontSize = 14.sp, lineHeight = 20.sp)
                     }
+                } else {
+                    Text(r.summary, color = pal.subtext, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp))
                 }
             }
+        }
+        if (ui.releases.size > 4) item(key = "#all") {
+            LinkRow(Icons.AutoMirrored.Outlined.OpenInNew, "All release notes", "Every version on GitHub") { actions.open("$SOURCE_URL/releases") }
         }
     }
 }
@@ -172,7 +181,7 @@ private fun UpdateRow(version: String, state: UpdateState, actions: AboutActions
         Text("Bus Arrivals $version", color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Text(status, color = if (state is UpdateState.Failed) pal.negative else pal.subtext, fontSize = 13.sp)
         (state as? UpdateState.Available)?.info?.notes?.takeIf { it.isNotBlank() }?.let {
-            Text(it.lines().take(6).joinToString("\n"), color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+            Text(it.lines().take(6).joinToString("\n") { l -> l.removePrefix("> ") }, color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         }
         (state as? UpdateState.Downloading)?.let {
             Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(pal.key)) {
