@@ -12,12 +12,14 @@ import app.busarrivals.data.SettingsStore
 import app.busarrivals.data.source.Http
 import app.busarrivals.data.source.HttpStatusException
 import app.busarrivals.work.Notifier
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -45,13 +47,27 @@ sealed interface UpdateState {
 class Updater(private val context: Context, private val settings: SettingsStore) {
     private val api = Http()
     private val download = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
-    private val mutex = Mutex()
+    /**
+     * Downloads run here, not in the caller: WorkManager stops workers whenever it likes (Samsung often does), and the
+     * activity's scope ends with the screen. Either used to cancel an update mid-way and leave "Downloading 100%"
+     * on screen until the app was killed.
+     */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var job: Job? = null
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
 
-    /** Set by the activity: a confirm dialog can only be launched straight away while we are on screen. */
+    /**
+     * Set by the activity: a confirm dialog can only be launched straight away while we are on screen. Coming back on
+     * screen opens a confirm dialog that went to a notification meanwhile, rather than sitting on "Installing…".
+     */
     @Volatile var visible = false
+        set(v) {
+            field = v
+            if (v) pendingConfirm?.let { pendingConfirm = null; runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+        }
+    @Volatile private var pendingConfirm: Intent? = null
 
     val currentVersion: String = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "0"
 
@@ -106,10 +122,16 @@ class Updater(private val context: Context, private val settings: SettingsStore)
         }
     }
 
-    suspend fun downloadAndInstall(info: UpdateInfo) = mutex.withLock {
+    /** Starts the update (or joins the one already running) and waits for it. Cancelling the caller only stops the wait. */
+    suspend fun downloadAndInstall(info: UpdateInfo) {
+        val j = synchronized(this) { job?.takeIf { it.isActive } ?: scope.launch { install(info) }.also { job = it } }
+        j.join()
+    }
+
+    private suspend fun install(info: UpdateInfo) {
         if (!canInstall()) {
             _state.value = UpdateState.NeedsPermission(info)
-            return@withLock
+            return
         }
         try {
             val file = File(context.cacheDir, "update/busArrivals-${info.version}.apk")
@@ -121,7 +143,11 @@ class Updater(private val context: Context, private val settings: SettingsStore)
             _state.value = UpdateState.Installing(info)
             withContext(Dispatchers.IO) { commit(file) }
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is kotlinx.coroutines.CancellationException) {
+                // Never leave a dead "Downloading…" behind: offer the update again.
+                if (_state.value is UpdateState.Downloading) _state.value = UpdateState.Available(info)
+                throw e
+            }
             _state.value = UpdateState.Failed(e.message ?: tr("Update failed", "更新失敗"), info)
         }
     }
@@ -193,11 +219,12 @@ class Updater(private val context: Context, private val settings: SettingsStore)
                 if (visible) {
                     runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 } else {
+                    pendingConfirm = confirm
                     Notifier.confirmInstall(context, confirm, info?.version)
                 }
             }
-            PackageInstaller.STATUS_SUCCESS -> _state.value = UpdateState.Idle
-            PackageInstaller.STATUS_FAILURE_ABORTED -> _state.value = info?.let { UpdateState.Available(it) } ?: UpdateState.Idle
+            PackageInstaller.STATUS_SUCCESS -> { pendingConfirm = null; _state.value = UpdateState.Idle }
+            PackageInstaller.STATUS_FAILURE_ABORTED -> { pendingConfirm = null; _state.value = info?.let { UpdateState.Available(it) } ?: UpdateState.Idle }
             else -> _state.value = UpdateState.Failed(
                 intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: tr("Install failed (code $status)", "安裝失敗（代碼 $status）"), info,
             )
