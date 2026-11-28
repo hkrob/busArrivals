@@ -239,7 +239,32 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         }
     }
 
+    private val _online = MutableStateFlow(true)
+    /** Whether the phone has a network at all: says "offline" rather than "couldn't load", and retries on return. */
+    val online: StateFlow<Boolean> = _online.asStateFlow()
+    private val connectivity = app.getSystemService(android.net.ConnectivityManager::class.java)
+    private val networkCallback = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) {
+            viewModelScope.launch {
+                _online.value = true
+                // Back online: anything that failed for want of a network tries again now, not at the next poll.
+                if (c.stops.stops.value.isEmpty() || c.stops.kmbError.value != null || c.stops.indexState.value is app.busarrivals.data.IndexState.Failed) c.stops.start()
+                restartPolling()
+            }
+        }
+        override fun onLost(network: android.net.Network) {
+            viewModelScope.launch { _online.value = connectivity?.activeNetwork != null }
+        }
+    }
+
+    override fun onCleared() {
+        runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
+        super.onCleared()
+    }
+
     init {
+        _online.value = connectivity?.activeNetwork != null
+        runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
         c.stops.start()
         viewModelScope.launch { c.settings.stop.first()?.let { if (_stop.value == null) _stop.value = it } }
         viewModelScope.launch { if (System.currentTimeMillis() - c.settings.lastUpdateCheck() > 3 * 3_600_000L) autoCheck() }
@@ -374,7 +399,8 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
                 when (_tab.value) {
                     Tab.Stop -> refreshStop()
                     Tab.Favourites -> refreshFavourites()
-                    Tab.Home -> checkLive()
+                    // No stops yet (a first start offline, say): keep trying; start() skips while one is running.
+                    Tab.Home -> if (c.stops.stops.value.isEmpty()) c.stops.start() else checkLive()
                     else -> return@launch
                 }
                 delay(REFRESH_MS)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,12 +54,39 @@ data class HomeUi(
     val zoomedOut: Boolean,
     val hasLocation: Boolean,
     val loadingStops: Boolean,
+    /** No network: the empty list says so instead of "Loading". */
+    val offline: Boolean = false,
+    /** Location isn't allowed yet: offer it in the list, rather than asking the moment the app opens. */
+    val offerLocation: Boolean = false,
 )
 
 interface HomeActions {
     fun open(s: Stop)
     fun toggleFavourite(s: Stop)
     fun locate()
+}
+
+/** "See the stops nearest you": the place to ask for location, when the user can see why. */
+@Composable
+private fun LocationOffer(onClick: () -> Unit) {
+    val pal = Pal.current
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(pal.accent.copy(alpha = 0.10f)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.MyLocation, contentDescription = null, tint = pal.accent)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(tr("See the stops nearest you", "查看你附近的巴士站"), color = pal.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Your location stays on this phone.", "你的位置只會留在此手機。"), color = pal.subtext, fontSize = 13.sp)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            tr("Use location", "使用定位"), color = pal.onAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(pal.accent).padding(horizontal = 14.dp, vertical = 8.dp),
+        )
+    }
 }
 
 @Composable
@@ -82,10 +110,15 @@ fun HomeContent(ui: HomeUi, actions: HomeActions, header: @Composable () -> Unit
         }
         Header(if (ui.fromUser) tr("Nearest stops", "最近的巴士站") else tr("Stops near the map centre", "地圖中心附近的巴士站"), Modifier.padding(top = 0.dp))
         LazyColumn(Modifier.fillMaxWidth().weight(0.42f), contentPadding = PaddingValues(bottom = 16.dp)) {
+            if (ui.offerLocation) item(key = "#locate") { LocationOffer(actions::locate) }
             if (ui.nearby.isEmpty()) {
                 item(key = "#none") {
                     Text(
-                        if (ui.loadingStops) tr("Loading bus stops…", "正在載入巴士站…") else tr("No bus stops near here.", "附近沒有巴士站。"),
+                        when {
+                            ui.loadingStops && ui.offline -> tr("No connection. Bus stops will appear once you're online.", "沒有網絡連線。連線後會顯示巴士站。")
+                            ui.loadingStops -> tr("Loading bus stops…", "正在載入巴士站…")
+                            else -> tr("No bus stops near here.", "附近沒有巴士站。")
+                        },
                         color = pal.subtext, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                     )
                 }

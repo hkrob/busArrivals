@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Back up only settings and favourites (DataStore); the stop list, route list and map tiles are re-downloaded. -->
+<full-backup-content>
+    <include domain="file" path="datastore/" />
+</full-backup-content>

@@ -127,6 +127,7 @@ fun AboutContent(ui: AboutUi, actions: AboutActions, header: @Composable () -> U
                 color = pal.subtext, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
             )
             LinkRow(Icons.AutoMirrored.Outlined.OpenInNew, "DATA.GOV.HK", tr("The open data behind the arrival times", "到站時間背後的開放數據")) { actions.open(DATA_URL) }
+            LinkRow(Icons.AutoMirrored.Outlined.OpenInNew, tr("Privacy", "私隱政策"), tr("No accounts, ads or tracking. Location stays on the phone.", "沒有帳戶、廣告或追蹤，位置只留在手機。")) { actions.open("$SOURCE_URL/blob/main/PRIVACY.md") }
             LinkRow(Icons.AutoMirrored.Outlined.OpenInNew, "github.com/hkrob/busArrivals", tr("Source code and every release", "原始碼及所有版本")) { actions.open(SOURCE_URL) }
         }
 

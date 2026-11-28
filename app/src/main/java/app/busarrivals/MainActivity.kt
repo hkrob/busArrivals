@@ -30,6 +30,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,6 +131,9 @@ class MainActivity : ComponentActivity() {
         openFromWidget(intent)
     }
 
+    /** Whether location is allowed, as state: Home offers it until it is. */
+    private var locationGranted by androidx.compose.runtime.mutableStateOf(false)
+
     private fun hasLocationPermission() =
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -177,6 +181,7 @@ class MainActivity : ComponentActivity() {
             }
             val recentreAfterGrant = remember { booleanArrayOf(false) }
             val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+                locationGranted = hasLocationPermission()
                 if (granted.values.any { it }) fetchLocation(recentre = true)
                 else if (recentreAfterGrant[0]) Toast.makeText(this, tr("Without location, the map starts in Central", "沒有定位，地圖會從中環開始"), Toast.LENGTH_SHORT).show()
             }
@@ -193,10 +198,9 @@ class MainActivity : ComponentActivity() {
             val askLocation = {
                 locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             }
-            LaunchedEffect(Unit) {
-                if (hasLocationPermission()) fetchLocation(recentre = false) else askLocation()
-            }
-            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { container.updater.recheckPermission() }
+            // Location is offered on Home (and by the locate button) rather than asked for at launch.
+            LaunchedEffect(Unit) { if (hasLocationPermission()) fetchLocation(recentre = false) }
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { container.updater.recheckPermission(); locationGranted = hasLocationPermission() }
             LifecycleEventEffect(Lifecycle.Event.ON_START) { container.updater.visible = true; vm.setForeground(true) }
             LifecycleEventEffect(Lifecycle.Event.ON_STOP) { container.updater.visible = false; vm.setForeground(false) }
 
@@ -292,6 +296,7 @@ class MainActivity : ComponentActivity() {
         val stops by vm.stops.collectAsState()
         val stopsUpdatedAt by vm.stopsUpdatedAt.collectAsState()
         val live by vm.live.collectAsState()
+        val online by vm.online.collectAsState()
         val (liveText, liveLevel) = liveStatus(live, now)
         val arrivals by vm.arrivals.collectAsState()
         val update by vm.updateState.collectAsState()
@@ -299,7 +304,8 @@ class MainActivity : ComponentActivity() {
 
         val (status, color) = when (tab) {
             Tab.Home -> when {
-                kmbError != null -> kmbError!! to pal.negative
+                kmbError != null && stops.isEmpty() && !online -> tr("Offline · bus stops will load once you're online", "離線 · 連線後會載入巴士站") to pal.negative
+                kmbError != null -> kmbError!! + tr(" · trying again", " · 正在重試") to pal.negative
                 index is IndexState.Building -> (index as IndexState.Building).let { b ->
                     (if (b.total > 0) tr("Loading Citybus stops ", "正在載入城巴巴士站 ") + "${b.done * 100 / b.total}%" else tr("Loading Citybus stops…", "正在載入城巴巴士站…")) to pal.warning
                 }
@@ -314,6 +320,7 @@ class MainActivity : ComponentActivity() {
             Tab.Stop -> when {
                 arrivals.error != null -> tr("Offline · showing last times", "離線 · 顯示最後取得的時間") to pal.negative
                 arrivals.updatedAt != null -> tr("Live · ", "實時 · ") + updatedLabel(arrivals.updatedAt!!).lowercase() to pal.positive
+                vm.stop.collectAsState().value == null -> tr("Choose a stop to see its buses", "選擇巴士站以查看班次") to pal.accent
                 else -> tr("Loading…", "載入中…") to pal.warning
             }
             Tab.Routes -> {
@@ -345,7 +352,7 @@ class MainActivity : ComponentActivity() {
                 val from = me ?: camera.center
                 val nearby = remember(stops, from.lat, from.lon) { Geo.nearest(stops, from, 8) }
                 HomeContent(
-                    HomeUi(nearby, me != null, favKeys, lang, camera.zoom < HkMap.MIN_STOP_ZOOM, me != null, stops.isEmpty()),
+                    HomeUi(nearby, me != null, favKeys, lang, camera.zoom < HkMap.MIN_STOP_ZOOM, me != null, stops.isEmpty(), offline = !online, offerLocation = !locationGranted),
                     object : HomeActions {
                         override fun open(s: Stop) = vm.openStop(s)
                         override fun toggleFavourite(s: Stop) { vm.toggleFavStop(s) }

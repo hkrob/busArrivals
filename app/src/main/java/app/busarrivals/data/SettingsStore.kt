@@ -43,7 +43,8 @@ class SettingsStore(private val context: Context) {
         Settings(
             theme = enumOf(p[K.theme], ThemeMode.System),
             dynamicColor = p[K.dynamic] ?: false,
-            lang = enumOf(p[K.lang], Lang.En),
+            // First run: stop names in the phone's language.
+            lang = enumOf(p[K.lang], if (java.util.Locale.getDefault().language == "zh") Lang.Tc else Lang.En),
             uiLang = enumOf(p[K.uiLang], app.busarrivals.UiLang.Auto),
             autoUpdate = p[K.autoUpdate] ?: true,
             sort = enumOf(p[K.sort], ArrivalSort.Next),
