@@ -148,9 +148,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       # The app checks this copy of the release JSON first: GitHub's API allows 60 unauthenticated calls an hour per IP,
-      # and many phones can share one carrier IP. A failure here doesn't fail the release; the app falls back to GitHub.
+      # and many phones can share one carrier IP. The release is already published by now, but a failed upload must
+      # turn the run red: a stale copy would tell phones they're up to date and they'd never ask GitHub.
       - name: Mirror the release JSON to R2
-        continue-on-error: true
         run: |
           [ -n "$R2_ACCOUNT_ID" ] || { echo "::notice::R2 secrets not set; skipping the mirror"; exit 0; }
           gh api "repos/${GITHUB_REPOSITORY}/releases/tags/v${VERSION}" > latest.json
