@@ -3,7 +3,10 @@ package app.busarrivals.data
 import java.time.Duration
 import java.time.Instant
 
-enum class ArrivalSort(val label: String) { Next("Next bus"), Route("Route") }
+enum class ArrivalSort(private val en: String, private val zh: String) {
+    Next("Next bus", "最快到站"), Route("Route", "路線");
+    val label get() = app.busarrivals.tr(en, zh)
+}
 
 /** Turns raw ETA records into one row per route and direction, and orders them. Pure, so it's unit-tested. */
 object Arrivals {
@@ -52,5 +55,5 @@ object Arrivals {
     fun minutes(t: Instant, now: Instant): Long = Duration.between(now, t).toMinutes().coerceAtLeast(0)
 
     /** "Due", "1 min", "12 min". */
-    fun label(t: Instant, now: Instant): String = minutes(t, now).let { if (it == 0L) "Due" else "$it min" }
+    fun label(t: Instant, now: Instant): String = minutes(t, now).let { if (it == 0L) app.busarrivals.tr("Due", "即將到站") else "$it" + app.busarrivals.tr(" min", " 分鐘") }
 }

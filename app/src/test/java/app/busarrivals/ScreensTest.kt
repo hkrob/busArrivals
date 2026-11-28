@@ -250,6 +250,7 @@ class ScreensTest {
                             override fun setTheme(t: ThemeMode) { log += "theme $t" }
                             override fun setDynamic(v: Boolean) {}
                             override fun setLang(l: Lang) { log += "lang $l" }
+                            override fun setUiLang(l: app.busarrivals.UiLang) {}
                             override fun setAutoUpdate(v: Boolean) { log += "auto $v" }
                             override fun checkForUpdate() { log += "check" }
                             override fun install(info: UpdateInfo) { log += "install ${info.version}" }

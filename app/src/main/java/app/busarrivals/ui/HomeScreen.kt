@@ -1,5 +1,6 @@
 package app.busarrivals.ui
 
+import app.busarrivals.tr
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,22 +70,22 @@ fun HomeContent(ui: HomeUi, actions: HomeActions, header: @Composable () -> Unit
             map(Modifier.fillMaxSize())
             if (ui.zoomedOut) {
                 Text(
-                    "Zoom in to see bus stops", color = pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    tr("Zoom in to see bus stops", "放大地圖以顯示巴士站"), color = pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp).clip(RoundedCornerShape(50)).background(pal.bg.copy(alpha = 0.9f)).padding(horizontal = 14.dp, vertical = 7.dp),
                 )
             }
             Box(
                 Modifier.align(Alignment.BottomEnd).padding(12.dp).size(48.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(pal.bg)
-                    .clickable(onClickLabel = "Show my location", onClick = actions::locate),
+                    .clickable(onClickLabel = tr("Show my location", "顯示我的位置"), onClick = actions::locate),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.MyLocation, contentDescription = "My location", tint = if (ui.hasLocation) pal.accent else pal.keyText) }
+            ) { Icon(Icons.Outlined.MyLocation, contentDescription = tr("My location", "我的位置"), tint = if (ui.hasLocation) pal.accent else pal.keyText) }
         }
-        Header(if (ui.fromUser) "Nearest stops" else "Stops near the map centre", Modifier.padding(top = 0.dp))
+        Header(if (ui.fromUser) tr("Nearest stops", "最近的巴士站") else tr("Stops near the map centre", "地圖中心附近的巴士站"), Modifier.padding(top = 0.dp))
         LazyColumn(Modifier.fillMaxWidth().weight(0.42f), contentPadding = PaddingValues(bottom = 16.dp)) {
             if (ui.nearby.isEmpty()) {
                 item(key = "#none") {
                     Text(
-                        if (ui.loadingStops) "Loading bus stops…" else "No bus stops near here.",
+                        if (ui.loadingStops) tr("Loading bus stops…", "正在載入巴士站…") else tr("No bus stops near here.", "附近沒有巴士站。"),
                         color = pal.subtext, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                     )
                 }
@@ -95,7 +96,7 @@ fun HomeContent(ui: HomeUi, actions: HomeActions, header: @Composable () -> Unit
             }
             item(key = "#hint") {
                 Text(
-                    "Tap a stop for its next buses. Touch and hold to add it to favourites.",
+                    tr("Tap a stop for its next buses. Touch and hold to add it to favourites.", "輕按巴士站查看下一班車；按住可加入收藏。"),
                     color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
                 )
             }
@@ -109,8 +110,8 @@ private fun NearbyRow(s: Stop, metres: Double, favourite: Boolean, lang: Lang, o
     val pal = Pal.current
     Row(
         Modifier.fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongPress, onLongClickLabel = if (favourite) "Remove from favourites" else "Add to favourites")
-            .semantics(mergeDescendants = true) { contentDescription = "${s.name.of(lang)}, ${s.co.label}, ${Geo.distanceLabel(metres)}" + if (favourite) ", favourite" else "" }
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress, onLongClickLabel = if (favourite) tr("Remove from favourites", "從收藏移除") else tr("Add to favourites", "加入收藏"))
+            .semantics(mergeDescendants = true) { contentDescription = "${s.name.of(lang)}, ${s.co.name2}, ${Geo.distanceLabel(metres)}" + if (favourite) tr(", favourite", "，已收藏") else "" }
             .padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -123,7 +124,7 @@ private fun NearbyRow(s: Stop, metres: Double, favourite: Boolean, lang: Lang, o
             }
             SecondName(s.name, lang, 15.sp, color = pal.text)
             Spacer(Modifier.height(2.dp))
-            Text(s.co.label, color = pal.subtext, fontSize = 13.sp)
+            Text(s.co.name2, color = pal.subtext, fontSize = 13.sp)
         }
         Text(Geo.distanceLabel(metres), color = pal.subtext, fontSize = 15.sp, fontWeight = FontWeight.Light)
     }

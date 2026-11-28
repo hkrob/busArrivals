@@ -172,7 +172,7 @@ class StopRepository(
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             // Stale stops still work for arrivals; only say something if there's nothing at all.
-            if (kmb.isEmpty()) _kmbError.value = "Couldn't load KMB stops"
+            if (kmb.isEmpty()) _kmbError.value = app.busarrivals.tr("Couldn't load KMB stops", "無法載入九巴巴士站")
         }
     }
 
@@ -228,7 +228,7 @@ class StopRepository(
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             // An older index keeps working; say so only when there's none.
-            _index.value = if (ctb != null) IndexState.Ready else IndexState.Failed("Couldn't load Citybus stops")
+            _index.value = if (ctb != null) IndexState.Ready else IndexState.Failed(app.busarrivals.tr("Couldn't load Citybus stops", "無法載入城巴巴士站"))
         }
     }
 

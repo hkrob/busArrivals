@@ -1,5 +1,6 @@
 package app.busarrivals.work
 
+import app.busarrivals.tr
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -22,7 +23,7 @@ object Notifier {
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(UPDATES, context.getString(R.string.channel_updates), NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(UPDATES, tr("App updates", "應用程式更新"), NotificationManager.IMPORTANCE_LOW),
             )
         }
     }
@@ -41,8 +42,8 @@ object Notifier {
         )
         val n = NotificationCompat.Builder(context, UPDATES)
             .setSmallIcon(R.drawable.ic_stat_bus)
-            .setContentTitle("Bus Arrivals $version is available")
-            .setContentText("Tap to see what's new and install")
+            .setContentTitle(tr("Bus Arrivals $version is available", "巴士到站 $version 已推出"))
+            .setContentText(tr("Tap to see what's new and install", "輕按查看新功能並安裝"))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
@@ -56,8 +57,8 @@ object Notifier {
         val go = PendingIntent.getActivity(context, UPDATE_ID + 1, confirm, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, UPDATES)
             .setSmallIcon(R.drawable.ic_stat_bus)
-            .setContentTitle("Bus Arrivals ${version ?: "update"} is ready")
-            .setContentText("Tap to install")
+            .setContentTitle(tr("Bus Arrivals ${version ?: "update"} is ready", "巴士到站 ${version ?: "更新"} 已準備好"))
+            .setContentText(tr("Tap to install", "輕按安裝"))
             .setContentIntent(go)
             .setAutoCancel(true)
             .build()

@@ -1,5 +1,6 @@
 package app.busarrivals.ui
 
+import app.busarrivals.tr
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -43,13 +44,15 @@ import org.osmdroid.views.overlay.TilesOverlay
  */
 object HkMap {
     private const val API = "https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz"
-    const val ATTRIBUTION = "© Map from Lands Department"
+    val ATTRIBUTION get() = tr("© Map from Lands Department", "© 地圖由地政總署提供")
 
-    val base = object : XYTileSource("HKBasemap", 10, 20, 256, ".png", arrayOf("$API/basemap/WGS84/"), ATTRIBUTION) {}
-    fun labels(lang: Lang) = XYTileSource(
-        if (lang == Lang.Tc) "HKLabelTc" else "HKLabelEn", 10, 20, 256, ".png",
-        arrayOf(if (lang == Lang.Tc) "$API/label/hk/tc/WGS84/" else "$API/label/hk/en/WGS84/"), ATTRIBUTION,
-    )
+    // A getter: the copyright notice is in the app's current language.
+    val base get() = object : XYTileSource("HKBasemap", 10, 20, 256, ".png", arrayOf("$API/basemap/WGS84/"), ATTRIBUTION) {}
+    /** Chinese map labels for Chinese stop names, or for "both" when the app itself is in Chinese. */
+    fun labels(lang: Lang) = (lang == Lang.Tc || (lang == Lang.Both && app.busarrivals.Tr.zh)).let { zh -> XYTileSource(
+        if (zh) "HKLabelTc" else "HKLabelEn", 10, 20, 256, ".png",
+        arrayOf(if (zh) "$API/label/hk/tc/WGS84/" else "$API/label/hk/en/WGS84/"), ATTRIBUTION,
+    ) }
 
     /** Below this zoom there are too many stops to draw, and too small to tap. */
     const val MIN_STOP_ZOOM = 15.5
@@ -165,7 +168,7 @@ fun BusMap(
     latest[0] = stops; latest[1] = favKeys; latest[2] = me; latest[3] = lang; latest[4] = highlight
 
     val markers = remember { HashMap<String, Marker>() }
-    val meMarker = remember { Marker(map).apply { setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER); setInfoWindow(null); title = "You are here" } }
+    val meMarker = remember { Marker(map).apply { setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER); setInfoWindow(null); title = tr("You are here", "你的位置") } }
 
     @Suppress("UNCHECKED_CAST")
     fun redraw() {

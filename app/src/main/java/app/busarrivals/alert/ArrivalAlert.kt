@@ -1,5 +1,6 @@
 package app.busarrivals.alert
 
+import app.busarrivals.tr
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -172,15 +173,15 @@ class AlertService : Service() {
     private fun finish(o: Outcome?) {
         _active.value = null
         if (o != null) {
-            val stop = o.req.stop.name.en
+            val stop = o.req.stop.name.of(if (app.busarrivals.Tr.zh) app.busarrivals.data.Lang.Tc else app.busarrivals.data.Lang.En)
             val (title, text) = when (o) {
                 is Outcome.Due -> {
                     val mins = Arrivals.minutes(o.at, Instant.now())
-                    "${o.req.route} is ${if (mins <= 0) "arriving now" else "$mins min away"}" to "At $stop, due ${clock(o.at)}"
+                    tr("${o.req.route} is ${if (mins <= 0) "arriving now" else "$mins min away"}", "${o.req.route} ${if (mins <= 0) "即將到站" else "還有 $mins 分鐘到站"}") to tr("At $stop, due ${clock(o.at)}", "於$stop，預計 ${clock(o.at)} 到達")
                 }
-                is Outcome.Lost -> "${o.req.route} alert stopped" to "That bus is no longer listed at $stop"
-                is Outcome.Offline -> "${o.req.route} alert stopped" to "Couldn't reach the bus company"
-                is Outcome.TimedOut -> "${o.req.route} alert stopped" to "Watched for 90 minutes without the bus coming close"
+                is Outcome.Lost -> tr("${o.req.route} alert stopped", "${o.req.route} 提醒已停止") to tr("That bus is no longer listed at $stop", "該班次已不在${stop}的到站列表中")
+                is Outcome.Offline -> tr("${o.req.route} alert stopped", "${o.req.route} 提醒已停止") to tr("Couldn't reach the bus company", "無法連接巴士公司")
+                is Outcome.TimedOut -> tr("${o.req.route} alert stopped", "${o.req.route} 提醒已停止") to tr("Watched for 90 minutes without the bus coming close", "已留意 90 分鐘，巴士仍未接近")
             }
             val n = NotificationCompat.Builder(this, if (o is Outcome.Due) ALERTS else ONGOING)
                 .setSmallIcon(R.drawable.ic_stat_bus)
@@ -234,11 +235,11 @@ class AlertService : Service() {
         fun ensureChannels(context: Context) {
             if (Build.VERSION.SDK_INT < 26) return
             val nm = context.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(ONGOING, "Watching a bus", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(ONGOING, tr("Watching a bus", "正在留意巴士"), NotificationManager.IMPORTANCE_LOW))
             nm.createNotificationChannel(
-                NotificationChannel(ALERTS, "Bus arriving", NotificationManager.IMPORTANCE_HIGH).apply {
+                NotificationChannel(ALERTS, tr("Bus arriving", "巴士即將到站"), NotificationManager.IMPORTANCE_HIGH).apply {
                     enableVibration(true)
-                    description = "When a bus you're watching is close"
+                    description = tr("When a bus you're watching is close", "你留意的巴士接近時")
                 },
             )
         }
@@ -274,10 +275,10 @@ class AlertService : Service() {
             val mins = Arrivals.minutes(at, Instant.now())
             return NotificationCompat.Builder(context, ONGOING)
                 .setSmallIcon(R.drawable.ic_stat_bus)
-                .setContentTitle("Watching ${r.route} at ${r.stop.name.en}")
-                .setContentText("Due ${clock(at)} ($mins min) · alert at ${r.minutes} min")
+                .setContentTitle(tr("Watching ${r.route} at ${r.stop.name.en}", "正在留意 ${r.route}，於${r.stop.name.tc.ifBlank { r.stop.name.en }}"))
+                .setContentText(tr("Due ${clock(at)} ($mins min) · alert at ${r.minutes} min", "預計 ${clock(at)}（$mins 分鐘）· 還有 ${r.minutes} 分鐘時提醒"))
                 .setContentIntent(openBus(context, r))
-                .addAction(0, "Cancel", cancel)
+                .addAction(0, tr("Cancel", "取消"), cancel)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)

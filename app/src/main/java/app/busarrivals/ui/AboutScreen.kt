@@ -1,5 +1,6 @@
 package app.busarrivals.ui
 
+import app.busarrivals.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -54,6 +55,7 @@ interface AboutActions {
     fun setTheme(t: ThemeMode)
     fun setDynamic(v: Boolean)
     fun setLang(l: Lang)
+    fun setUiLang(l: app.busarrivals.UiLang)
     fun setAutoUpdate(v: Boolean)
     fun checkForUpdate()
     fun install(info: UpdateInfo)
@@ -61,11 +63,11 @@ interface AboutActions {
     fun open(url: String)
 }
 
-private val features = listOf(
-    "A map of the bus stops around you, on the Lands Department's own map",
-    "Live arrival times for every route at a stop, soonest first",
-    "KMB, Long Win and Citybus, straight from the government's open data",
-    "Favourite stops and buses, with their next times at a glance",
+private val features get() = listOf(
+    tr("A map of the bus stops around you, on the Lands Department's own map", "以地政總署地圖顯示你附近的巴士站"),
+    tr("Live arrival times for every route at a stop, soonest first", "巴士站每條路線的實時到站時間，最快的排先"),
+    tr("KMB, Long Win and Citybus, straight from the government's open data", "九巴、龍運及城巴，資料直接來自政府開放數據"),
+    tr("Favourite stops and buses, with their next times at a glance", "收藏巴士站及路線，一眼看到下一班車"),
 )
 
 @Composable
@@ -75,10 +77,10 @@ fun AboutContent(ui: AboutUi, actions: AboutActions, header: @Composable () -> U
         item(key = "#header") { header() }
         item(key = "#intro") {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                Text("Bus Arrivals ${ui.version}", color = pal.subtext, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Bus Arrivals ", "巴士到站 ") + ui.version, color = pal.subtext, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "When's the next bus? Hong Kong's bus stops on a map, and live arrival times from the operators.",
+                    tr("When's the next bus? Hong Kong's bus stops on a map, and live arrival times from the operators.", "下一班車幾時到？在地圖上找香港的巴士站，查看巴士公司提供的實時到站時間。"),
                     color = pal.text, fontSize = 19.sp, fontWeight = FontWeight.Light, lineHeight = 26.sp,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -92,43 +94,45 @@ fun AboutContent(ui: AboutUi, actions: AboutActions, header: @Composable () -> U
         }
 
         item(key = "#updates") {
-            Header("Updates")
+            Header(tr("Updates", "更新"))
             UpdateRow(ui.version, ui.update, actions)
             ToggleRow(
-                "Update automatically",
-                "Check every few hours and download new versions. Android still asks you to confirm the install.",
+                tr("Update automatically", "自動更新"),
+                tr("Check every few hours and download new versions. Android still asks you to confirm the install.", "每隔幾小時檢查並下載新版本。安裝前 Android 仍會請你確認。"),
                 ui.settings.autoUpdate, actions::setAutoUpdate,
             )
         }
 
         item(key = "#settings") {
-            Header("Stop names")
+            Header(tr("App language", "應用程式語言"))
+            Segmented(app.busarrivals.UiLang.entries.map { it.label }, ui.settings.uiLang.ordinal) { actions.setUiLang(app.busarrivals.UiLang.entries[it]) }
+            Header(tr("Stop names", "巴士站名稱"))
             Segmented(Lang.entries.map { it.label }, ui.settings.lang.ordinal) { actions.setLang(Lang.entries[it]) }
-            Header("Theme")
+            Header(tr("Theme", "主題"))
             Segmented(ThemeMode.entries.map { it.label }, ui.settings.theme.ordinal) { actions.setTheme(ThemeMode.entries[it]) }
-            ToggleRow("Material You colours", "Take the accent from your wallpaper", ui.settings.dynamicColor, actions::setDynamic)
+            ToggleRow(tr("Material You colours", "Material You 配色"), tr("Take the accent from your wallpaper", "按桌布選取主色"), ui.settings.dynamicColor, actions::setDynamic)
         }
 
         item(key = "#data") {
-            Header("Data")
+            Header(tr("Data", "資料"))
             ui.stopList?.let {
                 Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                    Text("Bus stop list", color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("Bus stop list", "巴士站列表"), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text(it, color = pal.subtext, fontSize = 13.sp)
                 }
             }
             Text(
-                "Arrival times and stops: KMB/LWB and Citybus real-time ETA data from DATA.GOV.HK. Map: © Lands Department, HKSAR Government. " +
-                    "Times are the operators' estimates and can change.",
+                tr("Arrival times and stops: KMB/LWB and Citybus real-time ETA data from DATA.GOV.HK. Map: © Lands Department, HKSAR Government. " +
+                    "Times are the operators' estimates and can change.", "到站時間及巴士站：九巴／龍運及城巴實時到站數據，來自資料一線通 DATA.GOV.HK。地圖：© 香港特別行政區政府地政總署。時間為巴士公司的估計，可能會有變動。"),
                 color = pal.subtext, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
             )
-            LinkRow(Icons.AutoMirrored.Outlined.OpenInNew, "DATA.GOV.HK", "The open data behind the arrival times") { actions.open(DATA_URL) }
-            LinkRow(Icons.AutoMirrored.Outlined.OpenInNew, "github.com/hkrob/busArrivals", "Source code and every release") { actions.open(SOURCE_URL) }
+            LinkRow(Icons.AutoMirrored.Outlined.OpenInNew, "DATA.GOV.HK", tr("The open data behind the arrival times", "到站時間背後的開放數據")) { actions.open(DATA_URL) }
+            LinkRow(Icons.AutoMirrored.Outlined.OpenInNew, "github.com/hkrob/busArrivals", tr("Source code and every release", "原始碼及所有版本")) { actions.open(SOURCE_URL) }
         }
 
-        item(key = "#new") { Header("What's new") }
+        item(key = "#new") { Header(tr("What's new", "新功能")) }
         if (ui.releases.isEmpty()) {
-            item(key = "#none") { Text("No release notes available.", color = pal.subtext, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
+            item(key = "#none") { Text(tr("No release notes available.", "沒有版本說明。"), color = pal.subtext, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
         }
         // The latest release in full, then the three before it by their one-line summaries.
         itemsIndexed(ui.releases.take(4), key = { _, r -> r.version }) { n, r ->
@@ -139,7 +143,7 @@ fun AboutContent(ui: AboutUi, actions: AboutActions, header: @Composable () -> U
                     if (r.version == ui.version) {
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "INSTALLED", color = pal.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
+                            tr("INSTALLED", "已安裝"), color = pal.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(pal.accent.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }
@@ -155,7 +159,7 @@ fun AboutContent(ui: AboutUi, actions: AboutActions, header: @Composable () -> U
             }
         }
         if (ui.releases.size > 4) item(key = "#all") {
-            LinkRow(Icons.AutoMirrored.Outlined.OpenInNew, "All release notes", "Every version on GitHub") { actions.open("$SOURCE_URL/releases") }
+            LinkRow(Icons.AutoMirrored.Outlined.OpenInNew, tr("All release notes", "所有版本說明"), tr("Every version on GitHub", "GitHub 上的所有版本")) { actions.open("$SOURCE_URL/releases") }
         }
     }
 }
@@ -166,19 +170,19 @@ private data class Quad(val status: String, val label: String, val enabled: Bool
 private fun UpdateRow(version: String, state: UpdateState, actions: AboutActions) {
     val pal = Pal.current
     val (status, label, enabled, action) = when (state) {
-        UpdateState.Idle -> Quad("Not checked yet", "Check for updates", true) { actions.checkForUpdate() }
-        UpdateState.Checking -> Quad("Checking…", "Checking…", false) {}
-        UpdateState.UpToDate -> Quad("You're on the latest version", "Check again", true) { actions.checkForUpdate() }
-        is UpdateState.Available -> Quad("Version ${state.info.version} is available", "Update to ${state.info.version}", true) { actions.install(state.info) }
-        is UpdateState.NeedsPermission -> Quad("Allow Bus Arrivals to install updates, then come back", "Allow installs", true) { actions.allowInstalls() }
-        is UpdateState.Downloading -> Quad("Downloading ${(state.progress * 100).toInt()}%", "Downloading…", false) {}
-        is UpdateState.Installing -> Quad("Installing ${state.info.version}…", "Installing…", false) {}
-        is UpdateState.Failed -> Quad(state.message, if (state.info != null) "Try again" else "Check again", true) {
+        UpdateState.Idle -> Quad(tr("Not checked yet", "尚未檢查"), tr("Check for updates", "檢查更新"), true) { actions.checkForUpdate() }
+        UpdateState.Checking -> Quad(tr("Checking…", "檢查中…"), tr("Checking…", "檢查中…"), false) {}
+        UpdateState.UpToDate -> Quad(tr("You're on the latest version", "你正在使用最新版本"), tr("Check again", "再次檢查"), true) { actions.checkForUpdate() }
+        is UpdateState.Available -> Quad(tr("Version ${state.info.version} is available", "有新版本 ${state.info.version}"), tr("Update to ${state.info.version}", "更新至 ${state.info.version}"), true) { actions.install(state.info) }
+        is UpdateState.NeedsPermission -> Quad(tr("Allow Bus Arrivals to install updates, then come back", "請允許「巴士到站」安裝更新，然後返回"), tr("Allow installs", "允許安裝"), true) { actions.allowInstalls() }
+        is UpdateState.Downloading -> Quad(tr("Downloading ", "下載中 ") + "${(state.progress * 100).toInt()}%", tr("Downloading…", "下載中…"), false) {}
+        is UpdateState.Installing -> Quad(tr("Installing ${state.info.version}…", "正在安裝 ${state.info.version}…"), tr("Installing…", "安裝中…"), false) {}
+        is UpdateState.Failed -> Quad(state.message, if (state.info != null) tr("Try again", "再試一次") else tr("Check again", "再次檢查"), true) {
             state.info?.let { actions.install(it) } ?: actions.checkForUpdate()
         }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-        Text("Bus Arrivals $version", color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Bus Arrivals ", "巴士到站 ") + version, color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Text(status, color = if (state is UpdateState.Failed) pal.negative else pal.subtext, fontSize = 13.sp)
         (state as? UpdateState.Available)?.info?.notes?.takeIf { it.isNotBlank() }?.let {
             Text(it.lines().take(6).joinToString("\n") { l -> l.removePrefix("> ") }, color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))

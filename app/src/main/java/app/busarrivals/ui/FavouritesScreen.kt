@@ -1,5 +1,6 @@
 package app.busarrivals.ui
 
+import app.busarrivals.tr
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,15 +65,15 @@ fun FavouritesContent(ui: FavouritesUi, actions: FavouritesActions, header: @Com
         if (ui.stops.isEmpty() && ui.routes.isEmpty()) {
             item(key = "#empty") {
                 EmptyState(
-                    "No favourites yet",
-                    "Touch and hold a stop on the map to save it here. On a stop's arrivals, touch and hold a bus to save that route.",
-                    "Open the map", actions::goHome,
+                    tr("No favourites yet", "未有收藏"),
+                    tr("Touch and hold a stop on the map to save it here. On a stop's arrivals, touch and hold a bus to save that route.", "在地圖上按住巴士站即可收藏。在巴士站的到站時間上按住路線，即可收藏該路線。"),
+                    tr("Open the map", "打開地圖"), actions::goHome,
                 )
             }
             return@LazyColumn
         }
         if (ui.routes.isNotEmpty()) {
-            item(key = "#buses") { Header("Buses") }
+            item(key = "#buses") { Header(tr("Buses", "路線")) }
             // Soonest first, like the Stop tab.
             val rows = ui.routes.map { it to ui.rowFor(it) }.sortedWith(compareBy<Pair<FavRoute, RouteArrivals>>({ it.second.next == null }, { it.second.next }))
             items(rows, key = { "r" + it.first.key }) { (f, r) ->
@@ -80,20 +81,20 @@ fun FavouritesContent(ui: FavouritesUi, actions: FavouritesActions, header: @Com
                     r, ui.lang, ui.now, favourite = false,
                     onClick = { actions.openBus(f, r) },
                     onLongPress = { actions.removeRoute(f) },
-                    subtitle = "at " + f.stop.name.of(ui.lang),
+                    subtitle = tr("at ", "於 ") + f.stop.name.of(ui.lang),
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
             }
         }
         if (ui.stops.isNotEmpty()) {
-            item(key = "#stops") { Header("Bus stops") }
+            item(key = "#stops") { Header(tr("Bus stops", "巴士站")) }
             items(ui.stops, key = { "s" + it.key }) { s ->
                 FavStopRow(s, ui.arrivals[s.key], ui.lang, ui.now, { actions.openStop(s) }, { actions.removeStop(s) })
                 HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
             }
         }
         item(key = "#hint") {
-            Text("Touch and hold a favourite to remove it.", color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+            Text(tr("Touch and hold a favourite to remove it.", "按住收藏項目即可移除。"), color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
         }
     }
 }
@@ -105,8 +106,8 @@ private fun FavStopRow(s: FavStop, arrivals: StopArrivals?, lang: Lang, now: Ins
     val soonest = Arrivals.sort(arrivals?.rows.orEmpty(), ArrivalSort.Next).filter { it.next != null }.take(3)
     Column(
         Modifier.fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongPress, onLongClickLabel = "Remove from favourites")
-            .semantics(mergeDescendants = true) { contentDescription = "Stop ${s.name.of(lang)}" }
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress, onLongClickLabel = tr("Remove from favourites", "從收藏移除"))
+            .semantics(mergeDescendants = true) { contentDescription = tr("Stop ", "巴士站 ") + s.name.of(lang) }
             .padding(horizontal = 24.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -117,9 +118,9 @@ private fun FavStopRow(s: FavStop, arrivals: StopArrivals?, lang: Lang, now: Ins
         Spacer(Modifier.height(4.dp))
         val line = when {
             soonest.isNotEmpty() -> soonest.joinToString("   ") { "${it.route} · ${Arrivals.label(it.next!!, now)}" }
-            arrivals == null || arrivals.loading -> "Loading…"
+            arrivals == null || arrivals.loading -> tr("Loading…", "載入中…")
             arrivals.error != null -> arrivals.error
-            else -> "No buses due"
+            else -> tr("No buses due", "暫時沒有班次")
         }
         Text(line, color = if (soonest.isNotEmpty()) pal.accent else pal.subtext, fontSize = 14.sp, fontWeight = if (soonest.isNotEmpty()) FontWeight.Bold else FontWeight.Normal)
     }

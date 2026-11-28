@@ -15,6 +15,7 @@ data class Settings(
     val theme: ThemeMode = ThemeMode.System,
     val dynamicColor: Boolean = false,
     val lang: Lang = Lang.En,
+    val uiLang: app.busarrivals.UiLang = app.busarrivals.UiLang.Auto,
     val autoUpdate: Boolean = true,
     val sort: ArrivalSort = ArrivalSort.Next,
 )
@@ -26,6 +27,7 @@ class SettingsStore(private val context: Context) {
         val theme = stringPreferencesKey("theme")
         val dynamic = booleanPreferencesKey("dynamic")
         val lang = stringPreferencesKey("lang")
+        val uiLang = stringPreferencesKey("ui_lang")
         val autoUpdate = booleanPreferencesKey("auto_update")
         val sort = stringPreferencesKey("sort")
         val stop = stringPreferencesKey("stop")
@@ -42,6 +44,7 @@ class SettingsStore(private val context: Context) {
             theme = enumOf(p[K.theme], ThemeMode.System),
             dynamicColor = p[K.dynamic] ?: false,
             lang = enumOf(p[K.lang], Lang.En),
+            uiLang = enumOf(p[K.uiLang], app.busarrivals.UiLang.Auto),
             autoUpdate = p[K.autoUpdate] ?: true,
             sort = enumOf(p[K.sort], ArrivalSort.Next),
         )
@@ -50,6 +53,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setTheme(v: ThemeMode) = context.dataStore.edit { it[K.theme] = v.name }
     suspend fun setDynamic(v: Boolean) = context.dataStore.edit { it[K.dynamic] = v }
     suspend fun setLang(v: Lang) = context.dataStore.edit { it[K.lang] = v.name }
+    suspend fun setUiLang(v: app.busarrivals.UiLang) = context.dataStore.edit { it[K.uiLang] = v.name }
     suspend fun setAutoUpdate(v: Boolean) = context.dataStore.edit { it[K.autoUpdate] = v }
     suspend fun setSort(v: ArrivalSort) = context.dataStore.edit { it[K.sort] = v.name }
 

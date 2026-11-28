@@ -1,5 +1,6 @@
 package app.busarrivals.ui
 
+import app.busarrivals.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -65,7 +66,7 @@ fun TopBar(status: String, statusColor: Color, onRefresh: (() -> Unit)?, detail:
                 Text(detail, color = pal.subtext, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (onRefresh != null) IconBtn(Icons.Outlined.Refresh, "Refresh", onRefresh, pal.keyText)
+        if (onRefresh != null) IconBtn(Icons.Outlined.Refresh, tr("Refresh", "重新整理"), onRefresh, pal.keyText)
     }
 }
 
@@ -90,7 +91,7 @@ fun Header(text: String, modifier: Modifier = Modifier) {
 fun SortBar(options: List<String>, selected: Int, onTap: (Int) -> Unit) {
     val pal = Pal.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("SORT", color = pal.subtext, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, end = 4.dp))
+        Text(tr("SORT", "排序"), color = pal.subtext, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, end = 4.dp))
         options.forEachIndexed { i, label ->
             val sel = i == selected
             Box(

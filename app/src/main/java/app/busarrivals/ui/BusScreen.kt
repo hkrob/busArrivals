@@ -1,5 +1,6 @@
 package app.busarrivals.ui
 
+import app.busarrivals.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -123,17 +124,17 @@ fun BusContent(
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "#bar") {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Icons.AutoMirrored.Outlined.ArrowBack, "Back", actions::back, pal.keyText)
+                IconBtn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back", "返回"), actions::back, pal.keyText)
                 Spacer(Modifier.weight(1f))
                 Text(
-                    d.error ?: d.updatedAt?.let { updatedLabel(it) } ?: "Loading…",
+                    d.error ?: d.updatedAt?.let { updatedLabel(it) } ?: tr("Loading…", "載入中…"),
                     color = if (d.error != null) pal.negative else pal.subtext, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 )
-                IconBtn(Icons.Outlined.Refresh, "Refresh", actions::refresh, pal.keyText)
+                IconBtn(Icons.Outlined.Refresh, tr("Refresh", "重新整理"), actions::refresh, pal.keyText)
                 AlertButton(ui, actions)
                 IconBtn(
                     if (ui.favourite) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                    if (ui.favourite) "Remove bus from favourites" else "Add bus to favourites",
+                    if (ui.favourite) tr("Remove bus from favourites", "從收藏移除此路線") else tr("Add bus to favourites", "收藏此路線"),
                     actions::toggleFavourite, if (ui.favourite) pal.warning else pal.keyText,
                 )
             }
@@ -150,7 +151,7 @@ fun BusContent(
                     SecondName(r.dest, ui.lang, 17.sp, color = pal.text, maxLines = 2, modifier = Modifier.padding(start = 24.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CompanyTag(r.co)
-                        Text("at " + d.stop.name.of(ui.lang), color = pal.subtext, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(tr("at ", "於 ") + d.stop.name.of(ui.lang), color = pal.subtext, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -166,21 +167,21 @@ fun BusContent(
                     Icon(Icons.Filled.NotificationsActive, null, tint = pal.accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        "Alert at ${a.minutes} min before the ${clockOf(Instant.ofEpochMilli(a.target))} bus. Works with the app closed.",
+                        tr("Alert at ${a.minutes} min before the ${clockOf(Instant.ofEpochMilli(a.target))} bus. Works with the app closed.", "${clockOf(Instant.ofEpochMilli(a.target))} 班次到站前 ${a.minutes} 分鐘提醒你。關閉應用程式後仍然有效。"),
                         color = pal.text, fontSize = 13.sp, modifier = Modifier.weight(1f),
                     )
-                    Text("Cancel", color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = actions::cancelAlert).padding(start = 10.dp))
+                    Text(tr("Cancel", "取消"), color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = actions::cancelAlert).padding(start = 10.dp))
                 }
             }
         }
         if (map != null) item(key = "#map") { StopMapCard(map, actions::showOnMap) }
         item(key = "#routeHeader") {
-            Header("Route")
+            Header(tr("Route", "路線"))
             val summary = when {
-                line == null && d.loading -> "Loading the route…"
-                line == null -> "Route not available right now"
-                line.busBefore == null -> "${line.stops.size} stops · no bus on its way to your stop yet"
-                else -> "${line.stops.size} stops · " + busWhere(line, ui.lang)
+                line == null && d.loading -> tr("Loading the route…", "正在載入路線…")
+                line == null -> tr("Route not available right now", "暫時無法取得路線")
+                line.busBefore == null -> line.stops.size.toString() + tr(" stops · no bus on its way to your stop yet", " 個站 · 暫時沒有巴士駛向你的車站")
+                else -> line.stops.size.toString() + tr(" stops · ", " 個站 · ") + busWhere(line, ui.lang)
             }
             Text(summary, color = pal.subtext, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp))
         }
@@ -189,7 +190,7 @@ fun BusContent(
             val hidden = if (showPassed) 0 else (passed - KEEP_PASSED).coerceAtLeast(0)
             if (hidden > 0) item(key = "#earlier") {
                 Text(
-                    "Show $hidden earlier stop${if (hidden == 1) "" else "s"} the bus has passed",
+                    tr("Show $hidden earlier stop${if (hidden == 1) "" else "s"} the bus has passed", "顯示巴士已經過的 $hidden 個站"),
                     color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.fillMaxWidth().clickable { showPassed = true }.padding(start = 72.dp, end = 24.dp, top = 6.dp, bottom = 10.dp),
                 )
@@ -219,7 +220,7 @@ fun BusContent(
                 }
             }
             item(key = "#hint") {
-                Text("Tap a stop to see where it is. Touch and hold to add it to favourites.", color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+                Text(tr("Tap a stop to see where it is. Touch and hold to add it to favourites.", "輕按巴士站查看位置；按住可加入收藏。"), color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
             }
         }
     }
@@ -232,19 +233,19 @@ private fun AlertButton(ui: BusUi, actions: BusActions) {
     Box {
         IconBtn(
             if (ui.alert != null) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
-            if (ui.alert != null) "Arrival alert set" else "Set an arrival alert",
+            if (ui.alert != null) tr("Arrival alert set", "已設定到站提醒") else tr("Set an arrival alert", "設定到站提醒"),
             { open = true }, if (ui.alert != null) pal.accent else pal.keyText,
         )
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Text("Alert me when it's…", color = pal.subtext, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            Text(tr("Alert me when it's…", "提醒我當巴士…"), color = pal.subtext, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             app.busarrivals.alert.AlertService.CHOICES.forEach { m ->
                 androidx.compose.material3.DropdownMenuItem(
-                    text = { Text("$m min away", fontWeight = if (ui.alert?.minutes == m) FontWeight.Bold else FontWeight.Normal) },
+                    text = { Text(tr("$m min away", "還有 $m 分鐘"), fontWeight = if (ui.alert?.minutes == m) FontWeight.Bold else FontWeight.Normal) },
                     onClick = { open = false; actions.setAlert(m) },
                 )
             }
             if (ui.alert != null) {
-                androidx.compose.material3.DropdownMenuItem(text = { Text("Cancel alert", color = pal.negative) }, onClick = { open = false; actions.cancelAlert() })
+                androidx.compose.material3.DropdownMenuItem(text = { Text(tr("Cancel alert", "取消提醒"), color = pal.negative) }, onClick = { open = false; actions.cancelAlert() })
             }
         }
     }
@@ -254,11 +255,11 @@ private fun busWhere(line: RouteLine, lang: Lang): String {
     val i = line.busBefore ?: return ""
     val s = line.stops[i].name.of(lang)
     val away = line.mine - i
-    val stopsAway = when (away) { 0 -> ""; 1 -> ", 1 stop away"; else -> ", $away stops away" }
+    val stopsAway = when (away) { 0 -> ""; 1 -> tr(", 1 stop away", "，相距 1 個站"); else -> tr(", $away stops away", "，相距 $away 個站") }
     return when {
-        line.busAtStop -> "bus at $s$stopsAway"
-        i == 0 -> "bus not yet left $s"
-        else -> "bus approaching $s$stopsAway"
+        line.busAtStop -> tr("bus at $s", "巴士在 $s") + stopsAway
+        i == 0 -> tr("bus not yet left $s", "巴士未從 $s 開出")
+        else -> tr("bus approaching $s", "巴士即將到達 $s") + stopsAway
     }
 }
 
@@ -266,11 +267,11 @@ private fun busWhere(line: RouteLine, lang: Lang): String {
 private fun NextArrivals(ui: BusUi) {
     val pal = Pal.current
     val r = ui.detail.row
-    Header("Next arrivals")
+    Header(tr("Next arrivals", "下一班車"))
     Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp)) {
         if (r.times.isEmpty()) {
             Text(
-                r.remark.of(ui.lang).ifBlank { if (ui.detail.loading) "Loading…" else "No buses due" },
+                r.remark.of(ui.lang).ifBlank { if (ui.detail.loading) tr("Loading…", "載入中…") else tr("No buses due", "暫時沒有班次") },
                 color = pal.subtext, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp),
             )
             return
@@ -278,13 +279,13 @@ private fun NextArrivals(ui: BusUi) {
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
             r.times.take(3).forEachIndexed { i, t ->
                 val m = Arrivals.minutes(t, ui.now)
-                Column(Modifier.semantics(mergeDescendants = true) { contentDescription = (if (m == 0L) "Due" else "$m minutes") + ", at ${clockOf(t)}" }) {
+                Column(Modifier.semantics(mergeDescendants = true) { contentDescription = (if (m == 0L) tr("Due", "即將到站") else tr("$m minutes", "$m 分鐘")) + tr(", at ", "，") + clockOf(t) }) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         if (m == 0L) {
-                            Text("Due", color = pal.positive, fontSize = if (i == 0) 40.sp else 26.sp, fontWeight = FontWeight.Bold)
+                            Text(tr("Due", "即將到站"), color = pal.positive, fontSize = if (i == 0) 40.sp else 26.sp, fontWeight = FontWeight.Bold)
                         } else {
                             Text("$m", color = if (i == 0) pal.text else pal.subtext, fontSize = if (i == 0) 52.sp else 30.sp, fontWeight = FontWeight.Light)
-                            Text(" min", color = pal.subtext, fontSize = 14.sp, modifier = Modifier.padding(bottom = if (i == 0) 10.dp else 5.dp))
+                            Text(tr(" min", " 分鐘"), color = pal.subtext, fontSize = 14.sp, modifier = Modifier.padding(bottom = if (i == 0) 10.dp else 5.dp))
                         }
                     }
                     Text(clockOf(t), color = pal.subtext, fontSize = 13.sp)
@@ -312,13 +313,13 @@ private fun StopLineRow(
     // The segment above a stop leads into it: grey once the bus has travelled it (passed stops, or the bus is at this stop).
     val aboveColor = if (passed || busAtStop) pal.subtext.copy(alpha = 0.3f) else pal.accent
     val spoken = s.name.of(lang) + when (state) {
-        StopState.Passed -> ", passed"
-        StopState.Mine -> ", your stop"
+        StopState.Passed -> tr(", passed", "，已經過")
+        StopState.Mine -> tr(", your stop", "，你的車站")
         else -> ""
-    } + (if (busAtStop) ", bus is here" else "") + (if (busArriving) ", bus arriving next" else "") +
-        (if (!passed && time != null) ", ${Arrivals.label(time, now)}" else "") + (if (favourite) ", favourite" else "")
+    } + (if (busAtStop) tr(", bus is here", "，巴士在此") else "") + (if (busArriving) tr(", bus arriving next", "，巴士下一站到達") else "") +
+        (if (!passed && time != null) ", ${Arrivals.label(time, now)}" else "") + (if (favourite) tr(", favourite", "，已收藏") else "")
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val longLabel = if (favourite) "Remove stop from favourites" else "Add stop to favourites"
+    val longLabel = if (favourite) tr("Remove stop from favourites", "從收藏移除此站") else tr("Add stop to favourites", "收藏此站")
 
     // Tap shows the stop's small map; touch and hold favourites it. The same two actions for TalkBack.
     Column(
@@ -332,7 +333,7 @@ private fun StopLineRow(
             .semantics(mergeDescendants = true) {
                 contentDescription = spoken
                 onLongClick(longLabel) { onLongPress(); true }
-                if (onTap != null) onClick(if (mapOpen) "Hide map" else "Show where this stop is") { onTap(); true }
+                if (onTap != null) onClick(if (mapOpen) tr("Hide map", "隱藏地圖") else tr("Show where this stop is", "顯示巴士站位置")) { onTap(); true }
             },
     ) {
         if (busArriving) BusMarkerRow(pal.subtext.copy(alpha = 0.3f), pal.accent)
@@ -361,16 +362,16 @@ private fun StopLineRow(
                         fontWeight = if (state == StopState.Mine) FontWeight.Bold else FontWeight.Normal,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (favourite) Icon(Icons.Filled.Star, "Favourite stop", tint = pal.warning, modifier = Modifier.padding(start = 6.dp).size(16.dp))
+                    if (favourite) Icon(Icons.Filled.Star, tr("Favourite stop", "已收藏的巴士站"), tint = pal.warning, modifier = Modifier.padding(start = 6.dp).size(16.dp))
                 }
                 SecondName(s.name, lang, 14.sp, color = if (state == StopState.Mine) pal.accent else pal.subtext)
                 if (state == StopState.Mine) {
                     Text(
-                        "YOUR STOP", color = pal.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
+                        tr("YOUR STOP", "你的車站"), color = pal.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
                         modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(50)).background(pal.accent.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
-                if (busAtStop) Text("Bus is here", color = pal.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                if (busAtStop) Text(tr("Bus is here", "巴士在此"), color = pal.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             // Times only where the bus still has to go: at a passed stop the "next bus" would be the one after.
             if (!passed && time != null) {
@@ -398,6 +399,6 @@ private fun BusMarkerRow(above: Color, below: Color) {
             }
         }
         Spacer(Modifier.width(12.dp))
-        Text("Your bus", color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Your bus", "你的巴士"), color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }

@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">巴士到站</string>
+    <string name="channel_updates">應用程式更新</string>
+    <string name="widget_name">收藏的路線</string>
+    <string name="widget_description">收藏路線的下一班車時間</string>
+</resources>
