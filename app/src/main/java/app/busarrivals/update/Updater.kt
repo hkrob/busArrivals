@@ -63,12 +63,27 @@ class Updater(private val context: Context, private val settings: SettingsStore)
         if (s is UpdateState.NeedsPermission && canInstall()) _state.value = UpdateState.Available(s.info)
     }
 
+    /**
+     * GitHub's latest-release JSON, from the copy the Release workflow puts behind Cloudflare first: GitHub's API
+     * allows 60 unauthenticated calls an hour per IP, and many phones can share one carrier IP. GitHub itself if the
+     * copy is missing or unreadable.
+     */
+    private suspend fun latestRelease(): String {
+        try {
+            val body = api.get(MIRROR)
+            if (Releases.parse(body) != null) return body
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        }
+        return api.get(LATEST)
+    }
+
     suspend fun check(): UpdateInfo? {
         val busy = _state.value
         if (busy is UpdateState.Downloading || busy is UpdateState.Installing) return null
         _state.value = UpdateState.Checking
         return try {
-            val info = Releases.parse(api.get(LATEST))
+            val info = Releases.parse(latestRelease())
             settings.setLastUpdateCheck(System.currentTimeMillis())
             if (info != null && Releases.isNewer(info.version, currentVersion)) {
                 _state.value = UpdateState.Available(info)
@@ -191,5 +206,6 @@ class Updater(private val context: Context, private val settings: SettingsStore)
 
     companion object {
         const val LATEST = "https://api.github.com/repos/hkrob/busArrivals/releases/latest"
+        const val MIRROR = "https://hkbus.robcloud.org/latest.json"
     }
 }

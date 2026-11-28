@@ -1,5 +1,6 @@
 package app.busarrivals.ui
 
+import androidx.compose.animation.togetherWith
 import app.busarrivals.tr
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
@@ -154,10 +155,10 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
                 }
             }
         }
-        items(rows, key = { "${it.co}:${it.route}:${it.dir}:${it.serviceType}" }) { r ->
+        items(rows, key = { "${it.co}:${it.route}:${it.dir}:${it.serviceType}" }) { r -> Column(Modifier.animateItem()) {
             ArrivalRow(r, ui.lang, ui.now, favourite = r.favKey(stop.key) in ui.favRouteKeys, onClick = { actions.openBus(r) }, onLongPress = { actions.toggleFavRoute(r) })
             HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
-        }
+        } }
         if (rows.isNotEmpty()) item(key = "#hint") {
             Text(tr("Tap a bus for its route. Touch and hold to add it to favourites.", "輕按路線查看詳情；按住可加入收藏。"), color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
         }
@@ -194,18 +195,24 @@ fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, o
             if (sub.isNotBlank()) Text(sub, color = pal.subtext, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
-        if (next != null) {
-            val m = Arrivals.minutes(next, now)
-            if (m == 0L) {
-                Text(tr("Due", "即將到站"), color = pal.positive, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            } else {
-                Row(verticalAlignment = Alignment.Bottom) {
+        // The minutes roll down as they count down, so a change catches the eye without a jump.
+        androidx.compose.animation.AnimatedContent(
+            targetState = next?.let { Arrivals.minutes(it, now) },
+            transitionSpec = {
+                (androidx.compose.animation.slideInVertically { -it / 2 } + androidx.compose.animation.fadeIn()) togetherWith
+                    (androidx.compose.animation.slideOutVertically { it / 2 } + androidx.compose.animation.fadeOut())
+            },
+            contentAlignment = Alignment.CenterEnd,
+            label = "minutes",
+        ) { m ->
+            when (m) {
+                null -> Text("—", color = pal.subtext, fontSize = 24.sp, fontWeight = FontWeight.Light)
+                0L -> Text(tr("Due", "即將到站"), color = pal.positive, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                else -> Row(verticalAlignment = Alignment.Bottom) {
                     Text("$m", color = pal.text, fontSize = 32.sp, fontWeight = FontWeight.Light)
                     Text(tr(" min", " 分鐘"), color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
                 }
             }
-        } else {
-            Text("—", color = pal.subtext, fontSize = 24.sp, fontWeight = FontWeight.Light)
         }
     }
 }

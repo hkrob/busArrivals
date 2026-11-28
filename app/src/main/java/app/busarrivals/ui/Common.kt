@@ -24,6 +24,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.fillMaxSize
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -173,4 +177,26 @@ fun EmptyState(title: String, body: String, action: String? = null, onAction: ()
             }
         }
     }
+}
+
+/**
+ * Pull down to refresh. The spinner shows for the user's own pull only, not for the 30-second background refresh,
+ * and stays until [onRefresh]'s job is done.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun Refreshable(onRefresh: () -> kotlinx.coroutines.Job, content: @Composable () -> Unit) {
+    var refreshing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            refreshing = true
+            scope.launch {
+                onRefresh().join()
+                refreshing = false
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) { content() }
 }

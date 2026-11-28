@@ -76,7 +76,7 @@ fun FavouritesContent(ui: FavouritesUi, actions: FavouritesActions, header: @Com
             item(key = "#buses") { Header(tr("Buses", "路線")) }
             // Soonest first, like the Stop tab.
             val rows = ui.routes.map { it to ui.rowFor(it) }.sortedWith(compareBy<Pair<FavRoute, RouteArrivals>>({ it.second.next == null }, { it.second.next }))
-            items(rows, key = { "r" + it.first.key }) { (f, r) ->
+            items(rows, key = { "r" + it.first.key }) { (f, r) -> Column(Modifier.animateItem()) {
                 ArrivalRow(
                     r, ui.lang, ui.now, favourite = false,
                     onClick = { actions.openBus(f, r) },
@@ -84,14 +84,14 @@ fun FavouritesContent(ui: FavouritesUi, actions: FavouritesActions, header: @Com
                     subtitle = tr("at ", "於 ") + f.stop.name.of(ui.lang),
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
-            }
+            } }
         }
         if (ui.stops.isNotEmpty()) {
             item(key = "#stops") { Header(tr("Bus stops", "巴士站")) }
-            items(ui.stops, key = { "s" + it.key }) { s ->
+            items(ui.stops, key = { "s" + it.key }) { s -> Column(Modifier.animateItem()) {
                 FavStopRow(s, ui.arrivals[s.key], ui.lang, ui.now, { actions.openStop(s) }, { actions.removeStop(s) })
                 HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
-            }
+            } }
         }
         item(key = "#hint") {
             Text(tr("Touch and hold a favourite to remove it.", "按住收藏項目即可移除。"), color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))

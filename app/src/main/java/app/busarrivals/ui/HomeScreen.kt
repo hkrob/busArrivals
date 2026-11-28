@@ -123,10 +123,10 @@ fun HomeContent(ui: HomeUi, actions: HomeActions, header: @Composable () -> Unit
                     )
                 }
             }
-            items(ui.nearby, key = { it.first.key }) { (s, m) ->
+            items(ui.nearby, key = { it.first.key }) { (s, m) -> Column(Modifier.animateItem()) {
                 NearbyRow(s, m, s.key in ui.favKeys, ui.lang, { actions.open(s) }, { actions.toggleFavourite(s) })
                 HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
-            }
+            } }
             item(key = "#hint") {
                 Text(
                     tr("Tap a stop for its next buses. Touch and hold to add it to favourites.", "輕按巴士站查看下一班車；按住可加入收藏。"),

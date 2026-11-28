@@ -49,6 +49,9 @@ enum class Tab(private val en: String, private val zh: String) {
     val title get() = tr(en, zh)
 }
 
+/** A short message at the bottom of the screen, with Undo when there's something to undo. */
+class Note(val text: String, val undo: (() -> Unit)? = null)
+
 /** Arrivals for one stop, as the Stop tab (and each favourite) shows them. */
 data class StopArrivals(
     val rows: List<RouteArrivals> = emptyList(),
@@ -177,8 +180,9 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     val now: StateFlow<Instant> = _now.asStateFlow()
 
     /** A short confirmation ("Added to favourites"), shown once. */
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    private val _message = MutableStateFlow<Note?>(null)
+    val message: StateFlow<Note?> = _message.asStateFlow()
+    private fun say(text: String, undo: (() -> Unit)? = null) { _message.value = Note(text, undo) }
 
     private val _bus = MutableStateFlow<BusDetail?>(null)
     val bus: StateFlow<BusDetail?> = _bus.asStateFlow()
@@ -364,7 +368,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     /** A fix outside Hong Kong is ignored: nearby stops would be meaningless. */
     fun setLocation(p: LatLon?, recentre: Boolean = false) {
         if (p == null || !Geo.inHongKong(p)) {
-            if (recentre) _message.value = tr("You seem to be outside Hong Kong, so the map stays on Central", "你似乎不在香港，地圖會停留在中環")
+            if (recentre) say(tr("You seem to be outside Hong Kong, so the map stays on Central", "你似乎不在香港，地圖會停留在中環"))
             return
         }
         _location.value = p
@@ -459,17 +463,20 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
 
     fun toggleFavStop(s: Stop) = viewModelScope.launch {
         val added = c.settings.toggleFavStop(FavStop.of(s))
-        _message.value = if (added) tr("Added ${s.name.of(settings.value.lang)} to favourites", "已收藏 ${s.name.of(settings.value.lang)}") else tr("Removed ${s.name.of(settings.value.lang)} from favourites", "已從收藏移除 ${s.name.of(settings.value.lang)}")
+        val undo = { viewModelScope.launch { c.settings.toggleFavStop(FavStop.of(s)) }; Unit }
+        say(if (added) tr("Added ${s.name.of(settings.value.lang)} to favourites", "已收藏 ${s.name.of(settings.value.lang)}") else tr("Removed ${s.name.of(settings.value.lang)} from favourites", "已從收藏移除 ${s.name.of(settings.value.lang)}"), undo)
     }
 
     fun toggleFavRoute(s: Stop, r: RouteArrivals) = viewModelScope.launch {
-        val added = c.settings.toggleFavRoute(FavRoute(r.co, r.route, r.dir, r.serviceType, r.dest, FavStop.of(s)))
-        _message.value = if (added) tr("Added route ${r.route} to favourites", "已收藏路線 ${r.route}") else tr("Removed route ${r.route} from favourites", "已從收藏移除路線 ${r.route}")
+        val fav = FavRoute(r.co, r.route, r.dir, r.serviceType, r.dest, FavStop.of(s))
+        val added = c.settings.toggleFavRoute(fav)
+        val undo = { viewModelScope.launch { c.settings.toggleFavRoute(fav) }; Unit }
+        say(if (added) tr("Added route ${r.route} to favourites", "已收藏路線 ${r.route}") else tr("Removed route ${r.route} from favourites", "已從收藏移除路線 ${r.route}"), undo)
     }
 
     fun removeFavRoute(f: FavRoute) = viewModelScope.launch {
         c.settings.toggleFavRoute(f)
-        _message.value = tr("Removed route ${f.route} from favourites", "已從收藏移除路線 ${f.route}")
+        say(tr("Removed route ${f.route} from favourites", "已從收藏移除路線 ${f.route}")) { viewModelScope.launch { c.settings.toggleFavRoute(f) } }
     }
 
     /** The stop for "CO:id", including merged-away ids. */
@@ -491,20 +498,20 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         val now = Instant.now()
         val target = AlertLogic.pickTarget(d.row.times, now, minutes)
         if (target == null) {
-            _message.value = if (d.row.times.isEmpty()) tr("No times for this bus yet, so there's nothing to watch", "此路線暫時沒有到站時間，無法設定提醒")
-            else tr("Every listed bus is already within $minutes min", "所有班次已在 $minutes 分鐘內到站")
+            say(if (d.row.times.isEmpty()) tr("No times for this bus yet, so there's nothing to watch", "此路線暫時沒有到站時間，無法設定提醒")
+            else tr("Every listed bus is already within $minutes min", "所有班次已在 $minutes 分鐘內到站"))
             return
         }
         AlertService.start(
             getApplication(),
             AlertRequest(c.stops.resolve(d.stop), d.row.co, d.row.route, d.row.dir, d.row.serviceType, d.row.dest, minutes, target.toEpochMilli()),
         )
-        _message.value = tr("We'll alert you when the ${AlertService.clock(target)} bus is $minutes min away", "${AlertService.clock(target)} 班次還有 $minutes 分鐘到站時會提醒你")
+        say(tr("We'll alert you when the ${AlertService.clock(target)} bus is $minutes min away", "${AlertService.clock(target)} 班次還有 $minutes 分鐘到站時會提醒你"))
     }
 
     fun cancelAlert() {
         AlertService.cancel(getApplication())
-        _message.value = tr("Alert cancelled", "已取消提醒")
+        say(tr("Alert cancelled", "已取消提醒"))
     }
 
     /** Opens a bus page from an alert notification. */

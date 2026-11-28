@@ -140,7 +140,27 @@ jobs:
 
       - name: Publish the release
         run: |
-          gh release create "v${VERSION}" "busArrivals-${VERSION}.apk" "busArrivals-${VERSION}.apk.sha256" \
+          # busArrivals.apk too: a stable name, so .../releases/latest/download/busArrivals.apk always works.
+          cp "busArrivals-${VERSION}.apk" busArrivals.apk
+          gh release create "v${VERSION}" "busArrivals-${VERSION}.apk" "busArrivals-${VERSION}.apk.sha256" busArrivals.apk \
             --title "Bus Arrivals ${VERSION}" --target "${GITHUB_SHA}" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
+
+      # The app checks this copy of the release JSON first: GitHub's API allows 60 unauthenticated calls an hour per IP,
+      # and many phones can share one carrier IP. A failure here doesn't fail the release; the app falls back to GitHub.
+      - name: Mirror the release JSON to R2
+        continue-on-error: true
+        run: |
+          [ -n "$R2_ACCOUNT_ID" ] || { echo "::notice::R2 secrets not set; skipping the mirror"; exit 0; }
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/v${VERSION}" > latest.json
+          python3 -c 'import json,sys; d=json.load(open("latest.json")); assert d["tag_name"] and any(a["name"].endswith(".apk") for a in d["assets"])'
+          aws s3 cp latest.json s3://busarrivals/latest.json \
+            --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
+            --content-type application/json --cache-control "public, max-age=300" --no-progress
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto

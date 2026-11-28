@@ -30,6 +30,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -54,6 +55,7 @@ import app.busarrivals.data.Stop
 import app.busarrivals.data.ThemeMode
 import app.busarrivals.ui.AboutActions
 import app.busarrivals.ui.greeting
+import app.busarrivals.ui.Refreshable
 import app.busarrivals.ui.LiveLevel
 import app.busarrivals.ui.liveStatus
 import app.busarrivals.ui.stopsUpdatedLabel
@@ -204,9 +206,20 @@ class MainActivity : ComponentActivity() {
             LifecycleEventEffect(Lifecycle.Event.ON_START) { container.updater.visible = true; vm.setForeground(true) }
             LifecycleEventEffect(Lifecycle.Event.ON_STOP) { container.updater.visible = false; vm.setForeground(false) }
 
+            // Messages appear as a snackbar above the bottom bar, with Undo where there's something to undo.
             val message by vm.message.collectAsState()
+            val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
             LaunchedEffect(message) {
-                message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_SHORT).show(); vm.messageShown() }
+                val note = message ?: return@LaunchedEffect
+                // Cleared only once shown: clearing first would change this effect's key and cancel the snackbar.
+                // A newer message does cancel it, which is right: the newest one shows.
+                snackbar.currentSnackbarData?.dismiss()
+                val result = snackbar.showSnackbar(
+                    note.text, actionLabel = if (note.undo != null) tr("Undo", "復原") else null,
+                    duration = androidx.compose.material3.SnackbarDuration.Short,
+                )
+                if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) note.undo?.invoke()
+                vm.messageShown()
             }
 
             // The app's language: everything below is rebuilt when it changes.
@@ -227,8 +240,26 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Pal.current.bg), contentAlignment = Alignment.TopCenter) {
                     val landscape = maxWidth > maxHeight
                     Column(Modifier.fillMaxHeight().widthIn(max = if (landscape) 1000.dp else 640.dp).fillMaxWidth().statusBarsPadding().navigationBarsPadding()) {
+                    val lastBus = remember { androidx.compose.runtime.mutableStateOf(bus) }
+                    if (bus != null) lastBus.value = bus
                     Box(Modifier.weight(1f)) {
-                        val openBus = bus
+                    // Opening a bus slides its page in over the tab; changing tabs cross-fades.
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = bus?.let { "bus" } ?: tab.name,
+                        transitionSpec = {
+                            val fade = androidx.compose.animation.core.tween<Float>(180)
+                            if (targetState == "bus") {
+                                (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(240)) { it / 5 } + androidx.compose.animation.fadeIn(fade)) togetherWith androidx.compose.animation.fadeOut(fade)
+                            } else if (initialState == "bus") {
+                                androidx.compose.animation.fadeIn(fade) togetherWith (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(240)) { it / 5 } + androidx.compose.animation.fadeOut(fade))
+                            } else {
+                                androidx.compose.animation.fadeIn(fade) togetherWith androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                            }
+                        },
+                        label = "screen",
+                    ) { screen ->
+                        // While the bus page slides out, keep drawing the bus it showed.
+                        val openBus = if (screen == "bus") (bus ?: lastBus.value) else null
                         if (openBus != null) {
                             val favRoutes by vm.favRoutes.collectAsState()
                             val favStopsNow by vm.favStops.collectAsState()
@@ -240,6 +271,7 @@ class MainActivity : ComponentActivity() {
                             }
                             val settings by vm.settings.collectAsState()
                             val now by vm.now.collectAsState()
+                            Refreshable({ vm.refresh() }) {
                             app.busarrivals.ui.BusContent(
                                 app.busarrivals.ui.BusUi(
                                     openBus, settings.lang, now, favRoutes.any { it.key == openBus.row.favKey(openBus.stop.key) }, favStopKeys,
@@ -270,9 +302,12 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                             )
+                            }
                         } else {
-                            Screens(tab, dark, askLocation = { recentreAfterGrant[0] = true; askLocation() })
+                            Screens(Tab.valueOf(screen.takeIf { it != "bus" } ?: tab.name), dark, askLocation = { recentreAfterGrant[0] = true; askLocation() })
                         }
+                    }
+                    androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
                     }
                     // Always there, the bus page included: a tab closes the bus page and goes to that tab.
                     app.busarrivals.ui.BottomNav(tab, vm::selectTab)
@@ -373,6 +408,7 @@ class MainActivity : ComponentActivity() {
                 val stop by vm.stop.collectAsState()
                 val me by vm.location.collectAsState()
                 val s = stop
+                Refreshable({ vm.refresh() }) {
                 StopContent(
                     StopUi(
                         stop = s, lang = lang, arrivals = arrivals, sort = settings.sort, now = now,
@@ -392,6 +428,7 @@ class MainActivity : ComponentActivity() {
                     header,
                     map = s?.let { st -> { mod -> app.busarrivals.ui.StopMap(st, me, dark, lang, pal.accent, mod) } },
                 )
+                }
             }
             Tab.Routes -> {
                 val rs by vm.routes.collectAsState()
@@ -415,6 +452,7 @@ class MainActivity : ComponentActivity() {
             }
             Tab.Favourites -> {
                 val favArrivals by vm.favArrivals.collectAsState()
+                Refreshable({ vm.refresh() }) {
                 FavouritesContent(
                     FavouritesUi(favStops, favRoutes, favArrivals, lang, now),
                     object : FavouritesActions {
@@ -426,6 +464,7 @@ class MainActivity : ComponentActivity() {
                     },
                     header,
                 )
+                }
             }
             Tab.About -> {
                 val releases = remember { app.busarrivals.about.Changelog.load(this) }
