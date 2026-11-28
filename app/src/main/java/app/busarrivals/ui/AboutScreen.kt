@@ -44,6 +44,8 @@ data class AboutUi(
     val releases: List<Release>,
     val settings: Settings,
     val update: UpdateState,
+    /** "8,288 stops · updated today 04:17", or null while the list loads. */
+    val stopList: String? = null,
 )
 
 interface AboutActions {
@@ -107,6 +109,12 @@ fun AboutContent(ui: AboutUi, actions: AboutActions, header: @Composable () -> U
 
         item(key = "#data") {
             Header("Data")
+            ui.stopList?.let {
+                Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                    Text("Bus stop list", color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(it, color = pal.subtext, fontSize = 13.sp)
+                }
+            }
             Text(
                 "Arrival times and stops: KMB/LWB and Citybus real-time ETA data from DATA.GOV.HK. Map: © Lands Department, HKSAR Government. " +
                     "Times are the operators' estimates and can change.",

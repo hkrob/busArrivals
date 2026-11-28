@@ -53,6 +53,8 @@ import app.busarrivals.data.Stop
 import app.busarrivals.data.ThemeMode
 import app.busarrivals.ui.AboutActions
 import app.busarrivals.ui.greeting
+import app.busarrivals.ui.LiveLevel
+import app.busarrivals.ui.liveStatus
 import app.busarrivals.ui.stopsUpdatedLabel
 import app.busarrivals.ui.AboutContent
 import app.busarrivals.ui.AboutUi
@@ -282,6 +284,8 @@ class MainActivity : ComponentActivity() {
         val kmbError by vm.kmbError.collectAsState()
         val stops by vm.stops.collectAsState()
         val stopsUpdatedAt by vm.stopsUpdatedAt.collectAsState()
+        val live by vm.live.collectAsState()
+        val (liveText, liveLevel) = liveStatus(live, now)
         val arrivals by vm.arrivals.collectAsState()
         val update by vm.updateState.collectAsState()
         val pal = Pal.current
@@ -294,7 +298,11 @@ class MainActivity : ComponentActivity() {
                 }
                 index is IndexState.Failed -> (index as IndexState.Failed).message to pal.warning
                 stops.isEmpty() -> "Loading bus stops…" to pal.warning
-                else -> greeting(now) to pal.positive
+                else -> greeting(now) to when (liveLevel) {
+                    LiveLevel.Live -> pal.positive
+                    LiveLevel.Down -> pal.negative
+                    else -> pal.warning
+                }
             }
             Tab.Stop -> when {
                 arrivals.error != null -> "Offline · showing last times" to pal.negative
@@ -314,10 +322,9 @@ class MainActivity : ComponentActivity() {
         }
         val header: @Composable () -> Unit = {
             Column {
-                // Home, once the stops are in: a greeting over the stop count and when the list was built.
+                // Home, once the stops are in: a greeting over whether the live arrival times are current.
                 val homeReady = tab == Tab.Home && kmbError == null && index !is IndexState.Building && index !is IndexState.Failed && stops.isNotEmpty()
-                val detail = if (!homeReady) null else
-                    "${NumberFormat.getIntegerInstance().format(stops.size)} stops" + (stopsUpdatedAt?.let { " · " + stopsUpdatedLabel(java.time.Instant.ofEpochMilli(it), now) } ?: "")
+                val detail = if (homeReady) liveText else null
                 TopBar(status, color, onRefresh = if (tab == Tab.Stop || tab == Tab.Favourites || tab == Tab.Routes) ({ vm.refresh() }) else null, detail = detail)
                 Tabs(tab, vm::selectTab)
             }
@@ -409,7 +416,9 @@ class MainActivity : ComponentActivity() {
             Tab.About -> {
                 val releases = remember { app.busarrivals.about.Changelog.load(this) }
                 AboutContent(
-                    AboutUi(vm.currentVersion, releases, settings, update),
+                    AboutUi(vm.currentVersion, releases, settings, update,
+                        stopList = if (stops.isEmpty()) null else "${NumberFormat.getIntegerInstance().format(stops.size)} stops · " +
+                            (stopsUpdatedAt?.let { stopsUpdatedLabel(java.time.Instant.ofEpochMilli(it), now) } ?: "saved on this phone")),
                     object : AboutActions {
                         override fun setTheme(t: ThemeMode) { vm.setTheme(t) }
                         override fun setDynamic(v: Boolean) { vm.setDynamic(v) }

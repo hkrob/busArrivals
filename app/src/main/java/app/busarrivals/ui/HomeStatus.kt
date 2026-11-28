@@ -28,3 +28,31 @@ fun stopsUpdatedLabel(builtAt: Instant, now: Instant, zone: ZoneId = ZoneId.syst
         else -> date.format(t)
     }
 }
+
+/** Home's live check: when each operator's arrival feed last answered, and which ones failed on the latest try. */
+data class LiveCheck(
+    val okAt: Map<app.busarrivals.data.Company, Instant> = emptyMap(),
+    val failing: Set<app.busarrivals.data.Company> = emptySet(),
+)
+
+enum class LiveLevel { Checking, Live, Partial, Stale, Down }
+
+/** A check older than this (missed polls, the phone asleep) no longer counts as current. */
+const val LIVE_FRESH_MS = 90_000L
+
+/** What Home says about the live arrival times, under the greeting. */
+fun liveStatus(check: LiveCheck, now: Instant, zone: ZoneId = ZoneId.systemDefault()): Pair<String, LiveLevel> {
+    val all = app.busarrivals.data.Company.entries
+    val fresh = all.filter { co -> co !in check.failing && check.okAt[co]?.let { now.toEpochMilli() - it.toEpochMilli() < LIVE_FRESH_MS } == true }
+    val newest = check.okAt.values.maxOrNull()
+    return when {
+        fresh.size == all.size -> "Live arrivals up to date · checked " + hm.format(newest!!.atZone(zone)) to LiveLevel.Live
+        check.failing.size == all.size -> "Can't reach live arrivals · times may be out of date" to LiveLevel.Down
+        check.failing.isNotEmpty() && fresh.isNotEmpty() ->
+            check.failing.joinToString(" and ") { it.short } + " arrivals not responding · " +
+                fresh.joinToString(" and ") { it.short } + " up to date" to LiveLevel.Partial
+        newest != null && check.failing.isEmpty() -> "Live arrivals last checked " + hm.format(newest.atZone(zone)) to LiveLevel.Stale
+        check.failing.isNotEmpty() -> check.failing.joinToString(" and ") { it.short } + " arrivals not responding" to LiveLevel.Partial
+        else -> "Checking live arrivals…" to LiveLevel.Checking
+    }
+}

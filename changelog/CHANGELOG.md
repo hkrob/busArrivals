@@ -3,6 +3,10 @@
 Newest first. Each "## version" section is used for that version's GitHub release notes
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 
+## 1.11.0
+- Under the greeting, Home now tells you whether live arrival times are up to date. It checks both companies every 30 seconds while Home is open, and says so if KMB or Citybus isn't answering or you're offline.
+- When the list of bus stops was last updated is now on the About tab, under Data.
+
 ## 1.10.0
 - Home now greets you (good morning, afternoon or evening) and shows when the list of bus stops was last updated, under the number of stops.
 

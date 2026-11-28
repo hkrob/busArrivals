@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.busarrivals.data.ArrivalSort
 import app.busarrivals.data.Arrivals
 import app.busarrivals.data.Company
+import app.busarrivals.ui.LiveCheck
 import app.busarrivals.data.Names
 import app.busarrivals.data.FavRoute
 import app.busarrivals.data.Geo
@@ -87,6 +88,46 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     val indexState = c.stops.indexState
     val kmbError = c.stops.kmbError
     val stopsUpdatedAt = c.stops.updatedAt
+
+    private val _live = MutableStateFlow(LiveCheck())
+    /** Home's check that the operators' live arrival feeds are answering. */
+    val live: StateFlow<LiveCheck> = _live.asStateFlow()
+
+    /**
+     * Asks each operator for one nearby stop's arrivals (one or two small requests each), so Home can say whether
+     * live times are current. An answer with no buses still counts: the feed is up.
+     */
+    private suspend fun checkLive() {
+        val list = c.stops.stops.first { it.isNotEmpty() }
+        val near = Geo.nearest(list, _location.value ?: _camera.value.center, 40).map { it.first }
+        val results = kotlinx.coroutines.coroutineScope {
+            Company.entries.map { co ->
+                async {
+                    val ok = try {
+                        when (co) {
+                            Company.KMB -> near.firstOrNull { it.co == co }?.let { c.etas.arrivals(it) }
+                            Company.CTB -> near.filter { it.co == co }.firstNotNullOfOrNull { s -> c.stops.ctbRoutesAt(s.id).firstOrNull()?.let { s to it } }
+                                ?.let { (s, r) -> c.etas.arrivals(s, r) }
+                        } ?: return@async null
+                        true
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        false
+                    }
+                    co to ok
+                }
+            }.map { it.await() }
+        }
+        val at = Instant.now()
+        _now.value = at
+        _live.update { prev ->
+            val done = results.filterNotNull()
+            LiveCheck(
+                okAt = prev.okAt + done.filter { it.second }.associate { it.first to at },
+                failing = done.filter { !it.second }.map { it.first }.toSet(),
+            )
+        }
+    }
     val favStops: StateFlow<List<FavStop>> = c.settings.favStops.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val favRoutes: StateFlow<List<FavRoute>> = c.settings.favRoutes.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val updateState = c.updater.state
@@ -330,6 +371,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
                 when (_tab.value) {
                     Tab.Stop -> refreshStop()
                     Tab.Favourites -> refreshFavourites()
+                    Tab.Home -> checkLive()
                     else -> return@launch
                 }
                 delay(REFRESH_MS)

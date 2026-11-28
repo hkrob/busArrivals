@@ -1,6 +1,10 @@
 package app.busarrivals
 
+import app.busarrivals.data.Company
+import app.busarrivals.ui.LiveCheck
+import app.busarrivals.ui.LiveLevel
 import app.busarrivals.ui.greeting
+import app.busarrivals.ui.liveStatus
 import app.busarrivals.ui.stopsUpdatedLabel
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -28,5 +32,23 @@ class HomeStatusTest {
         assertEquals("updated 21 Nov", stopsUpdatedLabel(at(21, 16, 47), now, hk))
         // Days are calendar days where the phone is, not 24-hour spans.
         assertEquals("updated yesterday 23:50", stopsUpdatedLabel(at(27, 23, 50), at(28, 0, 10), hk))
+    }
+
+    @Test fun saysWhetherLiveArrivalsAreCurrent() {
+        val t = at(28, 10, 22)
+        val later = t.plusSeconds(20)
+        assertEquals("Checking live arrivals…" to LiveLevel.Checking, liveStatus(LiveCheck(), later, hk))
+        val both = LiveCheck(mapOf(Company.KMB to t, Company.CTB to t))
+        assertEquals("Live arrivals up to date · checked 10:22" to LiveLevel.Live, liveStatus(both, later, hk))
+        // No new answer for a while (polls missed, phone asleep): no longer claimed as current.
+        assertEquals("Live arrivals last checked 10:22" to LiveLevel.Stale, liveStatus(both, t.plusSeconds(120), hk))
+        assertEquals(
+            "CTB arrivals not responding · KMB up to date" to LiveLevel.Partial,
+            liveStatus(both.copy(failing = setOf(Company.CTB)), later, hk),
+        )
+        assertEquals(
+            "Can't reach live arrivals · times may be out of date" to LiveLevel.Down,
+            liveStatus(both.copy(failing = setOf(Company.KMB, Company.CTB)), later, hk),
+        )
     }
 }

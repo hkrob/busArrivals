@@ -178,7 +178,7 @@ class ScreensTest {
                             override fun toggleFavourite(s: Stop) { log += "fav ${s.id}" }
                             override fun locate() { log += "locate" }
                         },
-                        { Header(Tab.Home, "Good morning", "6,712 stops · updated today 04:17") },
+                        { Header(Tab.Home, "Good morning", "Live arrivals up to date · checked 10:22") },
                     ) { mod ->
                         // The real map needs network tiles; a placeholder stands in headlessly.
                         Box(mod.background(Color(0xFFDDE5EC)), contentAlignment = Alignment.Center) { Text("map", color = Color.Gray) }
@@ -245,7 +245,7 @@ class ScreensTest {
             BusTheme(ThemeMode.Light, false) {
                 Box(Modifier.fillMaxSize().background(Pal.current.bg)) {
                     AboutContent(
-                        AboutUi("1.0.0", listOf(Release("1.0.0", listOf("First release"))), Settings(), UpdateState.Available(info)),
+                        AboutUi("1.0.0", listOf(Release("1.0.0", listOf("First release"))), Settings(), UpdateState.Available(info), stopList = "6,712 stops · updated today 04:17"),
                         object : AboutActions {
                             override fun setTheme(t: ThemeMode) { log += "theme $t" }
                             override fun setDynamic(v: Boolean) {}
