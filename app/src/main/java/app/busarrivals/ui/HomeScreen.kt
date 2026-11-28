@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
@@ -92,9 +93,10 @@ private fun LocationOffer(onClick: () -> Unit) {
 @Composable
 fun HomeContent(ui: HomeUi, actions: HomeActions, header: @Composable () -> Unit, map: @Composable (Modifier) -> Unit) {
     val pal = Pal.current
-    Column(Modifier.fillMaxSize()) {
-        header()
-        Box(Modifier.fillMaxWidth().weight(0.58f).padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(20.dp)).background(pal.key)) {
+    // Landscape: the list (with the header) on the left and the map filling the right, rather than a strip of each.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val wide = maxWidth > maxHeight
+    val mapBox: @Composable (Modifier) -> Unit = { mod -> Box(mod.padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(20.dp)).background(pal.key)) {
             map(Modifier.fillMaxSize())
             if (ui.zoomedOut) {
                 Text(
@@ -107,9 +109,9 @@ fun HomeContent(ui: HomeUi, actions: HomeActions, header: @Composable () -> Unit
                     .clickable(onClickLabel = tr("Show my location", "顯示我的位置"), onClick = actions::locate),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Outlined.MyLocation, contentDescription = tr("My location", "我的位置"), tint = if (ui.hasLocation) pal.accent else pal.keyText) }
-        }
-        Header(if (ui.fromUser) tr("Nearest stops", "最近的巴士站") else tr("Stops near the map centre", "地圖中心附近的巴士站"), Modifier.padding(top = 0.dp))
-        LazyColumn(Modifier.fillMaxWidth().weight(0.42f), contentPadding = PaddingValues(bottom = 16.dp)) {
+        } }
+    val title: @Composable () -> Unit = { Header(if (ui.fromUser) tr("Nearest stops", "最近的巴士站") else tr("Stops near the map centre", "地圖中心附近的巴士站"), Modifier.padding(top = 0.dp)) }
+    val list: @Composable (Modifier) -> Unit = { mod -> LazyColumn(mod.fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp)) {
             if (ui.offerLocation) item(key = "#locate") { LocationOffer(actions::locate) }
             if (ui.nearby.isEmpty()) {
                 item(key = "#none") {
@@ -133,7 +135,15 @@ fun HomeContent(ui: HomeUi, actions: HomeActions, header: @Composable () -> Unit
                     color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
                 )
             }
+        } }
+    if (wide) {
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(0.45f).fillMaxHeight()) { header(); title(); list(Modifier.weight(1f)) }
+            mapBox(Modifier.weight(0.55f).fillMaxHeight())
         }
+    } else {
+        Column(Modifier.fillMaxSize()) { header(); mapBox(Modifier.fillMaxWidth().weight(0.58f)); title(); list(Modifier.weight(0.42f)) }
+    }
     }
 }
 

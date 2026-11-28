@@ -239,7 +239,9 @@ class MainActivity : ComponentActivity() {
                 }
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Pal.current.bg), contentAlignment = Alignment.TopCenter) {
                     val landscape = maxWidth > maxHeight
-                    Column(Modifier.fillMaxHeight().widthIn(max = if (landscape) 1000.dp else 640.dp).fillMaxWidth().statusBarsPadding().navigationBarsPadding()) {
+                    androidx.compose.foundation.layout.Row(Modifier.fillMaxHeight().widthIn(max = if (landscape) 1100.dp else 640.dp).fillMaxWidth().statusBarsPadding().navigationBarsPadding()) {
+                    if (landscape) app.busarrivals.ui.SideNav(tab, vm::selectTab)
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
                     val lastBus = remember { androidx.compose.runtime.mutableStateOf(bus) }
                     if (bus != null) lastBus.value = bus
                     Box(Modifier.weight(1f)) {
@@ -310,7 +312,8 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
                     }
                     // Always there, the bus page included: a tab closes the bus page and goes to that tab.
-                    app.busarrivals.ui.BottomNav(tab, vm::selectTab)
+                    if (!landscape) app.busarrivals.ui.BottomNav(tab, vm::selectTab)
+                    }
                     }
                 }
             }

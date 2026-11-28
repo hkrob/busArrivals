@@ -59,3 +59,26 @@ fun BottomNav(selected: Tab, onSelect: (Tab) -> Unit) {
 fun TabTitle(t: Tab) {
     Text(t.title, color = Pal.current.text, fontSize = 30.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(start = 24.dp, bottom = 4.dp))
 }
+
+/** Landscape: the same five places down the left edge, so the screen keeps its height for the map and lists. */
+@Composable
+fun SideNav(selected: Tab, onSelect: (Tab) -> Unit) {
+    val pal = Pal.current
+    androidx.compose.material3.NavigationRail(containerColor = pal.bg) {
+        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+        Tab.entries.forEach { t ->
+            val (on, off) = t.icons()
+            androidx.compose.material3.NavigationRailItem(
+                selected = t == selected,
+                onClick = { onSelect(t) },
+                icon = { Icon(if (t == selected) on else off, contentDescription = null) },
+                label = { Text(t.title, fontSize = 12.sp, maxLines = 1) },
+                colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
+                    selectedIconColor = pal.accent, selectedTextColor = pal.text, indicatorColor = pal.accent.copy(alpha = 0.16f),
+                    unselectedIconColor = pal.subtext, unselectedTextColor = pal.subtext,
+                ),
+            )
+        }
+        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+    }
+}
