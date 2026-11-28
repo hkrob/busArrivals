@@ -97,8 +97,8 @@ class ScreensTest {
     )
 
     @Composable
-    private fun Header(tab: Tab, status: String) = Column {
-        TopBar(status, Pal.current.positive, onRefresh = if (tab == Tab.Stop || tab == Tab.Favourites) ({}) else null)
+    private fun Header(tab: Tab, status: String, detail: String? = null) = Column {
+        TopBar(status, Pal.current.positive, onRefresh = if (tab == Tab.Stop || tab == Tab.Favourites) ({}) else null, detail = detail)
         Tabs(tab) {}
     }
 
@@ -178,7 +178,7 @@ class ScreensTest {
                             override fun toggleFavourite(s: Stop) { log += "fav ${s.id}" }
                             override fun locate() { log += "locate" }
                         },
-                        { Header(Tab.Home, "6,712 stops · KMB + Citybus") },
+                        { Header(Tab.Home, "Good morning", "6,712 stops · updated today 04:17") },
                     ) { mod ->
                         // The real map needs network tiles; a placeholder stands in headlessly.
                         Box(mod.background(Color(0xFFDDE5EC)), contentAlignment = Alignment.Center) { Text("map", color = Color.Gray) }

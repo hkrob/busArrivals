@@ -3,6 +3,9 @@
 Newest first. Each "## version" section is used for that version's GitHub release notes
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 
+## 1.10.0
+- Home now greets you (good morning, afternoon or evening) and shows when the list of bus stops was last updated, under the number of stops.
+
 ## 1.9.2
 - Coming back to the app is lighter: checking whether the list of bus stops needs updating no longer reads the whole list from storage each time.
 - Fixed a rare case where two stop-list updates at once could leave the app without KMB stops until the next day's update.

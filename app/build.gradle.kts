@@ -18,8 +18,8 @@ android {
         applicationId = "app.busarrivals"
         minSdk = 26
         targetSdk = 37
-        versionCode = 12
-        versionName = "1.9.2"
+        versionCode = 13
+        versionName = "1.10.0"
     }
 
     signingConfigs {

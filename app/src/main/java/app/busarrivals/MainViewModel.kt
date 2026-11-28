@@ -86,6 +86,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     val stops = c.stops.stops
     val indexState = c.stops.indexState
     val kmbError = c.stops.kmbError
+    val stopsUpdatedAt = c.stops.updatedAt
     val favStops: StateFlow<List<FavStop>> = c.settings.favStops.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val favRoutes: StateFlow<List<FavRoute>> = c.settings.favRoutes.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val updateState = c.updater.state

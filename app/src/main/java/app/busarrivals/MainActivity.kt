@@ -52,6 +52,8 @@ import app.busarrivals.data.RouteArrivals
 import app.busarrivals.data.Stop
 import app.busarrivals.data.ThemeMode
 import app.busarrivals.ui.AboutActions
+import app.busarrivals.ui.greeting
+import app.busarrivals.ui.stopsUpdatedLabel
 import app.busarrivals.ui.AboutContent
 import app.busarrivals.ui.AboutUi
 import app.busarrivals.ui.BusMap
@@ -279,6 +281,7 @@ class MainActivity : ComponentActivity() {
         val index by vm.indexState.collectAsState()
         val kmbError by vm.kmbError.collectAsState()
         val stops by vm.stops.collectAsState()
+        val stopsUpdatedAt by vm.stopsUpdatedAt.collectAsState()
         val arrivals by vm.arrivals.collectAsState()
         val update by vm.updateState.collectAsState()
         val pal = Pal.current
@@ -291,7 +294,7 @@ class MainActivity : ComponentActivity() {
                 }
                 index is IndexState.Failed -> (index as IndexState.Failed).message to pal.warning
                 stops.isEmpty() -> "Loading bus stops…" to pal.warning
-                else -> "${NumberFormat.getIntegerInstance().format(stops.size)} stops · KMB + Citybus" to pal.positive
+                else -> greeting(now) to pal.positive
             }
             Tab.Stop -> when {
                 arrivals.error != null -> "Offline · showing last times" to pal.negative
@@ -311,7 +314,11 @@ class MainActivity : ComponentActivity() {
         }
         val header: @Composable () -> Unit = {
             Column {
-                TopBar(status, color, onRefresh = if (tab == Tab.Stop || tab == Tab.Favourites || tab == Tab.Routes) ({ vm.refresh() }) else null)
+                // Home, once the stops are in: a greeting over the stop count and when the list was built.
+                val homeReady = tab == Tab.Home && kmbError == null && index !is IndexState.Building && index !is IndexState.Failed && stops.isNotEmpty()
+                val detail = if (!homeReady) null else
+                    "${NumberFormat.getIntegerInstance().format(stops.size)} stops" + (stopsUpdatedAt?.let { " · " + stopsUpdatedLabel(java.time.Instant.ofEpochMilli(it), now) } ?: "")
+                TopBar(status, color, onRefresh = if (tab == Tab.Stop || tab == Tab.Favourites || tab == Tab.Routes) ({ vm.refresh() }) else null, detail = detail)
                 Tabs(tab, vm::selectTab)
             }
         }

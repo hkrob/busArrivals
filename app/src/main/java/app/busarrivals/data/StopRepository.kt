@@ -56,6 +56,10 @@ class StopRepository(
     private val _index = MutableStateFlow<IndexState>(IndexState.Idle)
     val indexState: StateFlow<IndexState> = _index.asStateFlow()
 
+    private val _updatedAt = MutableStateFlow<Long?>(null)
+    /** When the stop list in use was built: the older of its two halves, so a stale Citybus index isn't hidden. */
+    val updatedAt: StateFlow<Long?> = _updatedAt.asStateFlow()
+
     private val _kmbError = MutableStateFlow<String?>(null)
     val kmbError: StateFlow<String?> = _kmbError.asStateFlow()
 
@@ -85,6 +89,11 @@ class StopRepository(
         val all = StopMerge.merge(kmb + ctb?.stops.orEmpty())
         byKey = StopMerge.index(all)
         _stops.value = all
+        noteAge()
+    }
+
+    private fun noteAge() {
+        _updatedAt.value = listOfNotNull(kmbSavedAt?.takeIf { kmb.isNotEmpty() }, ctb?.builtAt).minOrNull()
     }
 
     private var running: Job? = null
@@ -239,6 +248,7 @@ class StopRepository(
         val at = now()
         writeAtomically(kmbFile, json.encodeToString(KmbCache.serializer(), KmbCache(at, list)))
         kmbSavedAt = at
+        noteAge()
     }
 
     private fun writeAtomically(f: File, text: String) {

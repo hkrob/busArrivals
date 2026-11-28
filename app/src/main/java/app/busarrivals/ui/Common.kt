@@ -75,12 +75,19 @@ fun Tabs(selected: Tab, onSelect: (Tab) -> Unit) {
 
 /** The row above the tabs: a status dot and text on the left, actions on the right. */
 @Composable
-fun TopBar(status: String, statusColor: Color, onRefresh: (() -> Unit)?) {
+fun TopBar(status: String, statusColor: Color, onRefresh: (() -> Unit)?, detail: String? = null) {
     val pal = Pal.current
     Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(statusColor))
         Spacer(Modifier.size(8.dp))
-        Text(status, color = pal.subtext, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (detail == null) {
+            Text(status, color = pal.subtext, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        } else {
+            Column(Modifier.weight(1f)) {
+                Text(status, color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(detail, color = pal.subtext, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         if (onRefresh != null) IconBtn(Icons.Outlined.Refresh, "Refresh", onRefresh, pal.keyText)
     }
 }
