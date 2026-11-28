@@ -24,9 +24,12 @@ enum class Company(val label: String, val short: String) {
     val name2 get() = when (this) { KMB -> tr("KMB / LWB", "九巴／龍運"); CTB -> tr("Citybus", "城巴") }
 }
 
-/** Text the government feeds give in both languages. */
+/** Text the government feeds give in both languages. The English as given is [raw]; [en] is it in mixed case (see [NameCase]). */
 @Serializable
-data class Names(val en: String, val tc: String) {
+data class Names(@kotlinx.serialization.SerialName("en") val raw: String, val tc: String) {
+    /** Tidied here, not where a feed is read, so saved favourites and cached stops from older versions read the same way. */
+    @kotlinx.serialization.Transient val en: String = NameCase.tidy(raw)
+
     /** The text on one line: with [Lang.Both], English then Chinese. */
     fun of(lang: Lang) = when (lang) {
         Lang.Tc -> tc.ifBlank { en }

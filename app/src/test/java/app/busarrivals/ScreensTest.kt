@@ -84,7 +84,7 @@ class ScreensTest {
     private val exchange = Stop(Company.CTB, "001027", Names("Exchange Square Bus Terminus", "交易廣場巴士總站"), 22.2840, 114.1585)
     private val nearby = listOf(
         starFerry to 85.0,
-        Stop(Company.KMB, "AB13", Names("SALISBURY ROAD", "梳士巴利道"), 22.2950, 114.1700) to 160.0,
+        Stop(Company.KMB, "AB13", Names("Salisbury Road", "梳士巴利道"), 22.2950, 114.1700) to 160.0,
         Stop(Company.CTB, "002001", Names("Tsim Sha Tsui East (Mody Road)", "尖東(麼地道)"), 22.2970, 114.1750) to 340.0,
         Stop(Company.KMB, "AB14", Names("CANTON ROAD", "廣東道"), 22.2960, 114.1690) to 410.0,
     )
@@ -133,7 +133,7 @@ class ScreensTest {
                 }
             }
         }
-        rule.onNodeWithText("STAR FERRY BUS TERMINUS").assertExists()
+        rule.onNodeWithText("Star Ferry Bus Terminus").assertExists()
         shot("stop")
         rule.onNodeWithText("→ Lai Chi Kok").performTouchInput { longClick() }
         rule.onNodeWithText("Route").performClick()
@@ -206,8 +206,8 @@ class ScreensTest {
             }
         }
         shot("home")
-        rule.onNodeWithText("SALISBURY ROAD").performClick()
-        rule.onNodeWithText("CANTON ROAD").performTouchInput { longClick() }
+        rule.onNodeWithText("Salisbury Road").performClick()
+        rule.onNodeWithText("Canton Road").performTouchInput { longClick() }
         assertEquals(listOf("open AB13", "fav AB14"), log)
     }
 
@@ -233,7 +233,7 @@ class ScreensTest {
             }
         }
         shot("favourites")
-        rule.onNodeWithText("at STAR FERRY BUS TERMINUS", substring = true).assertExists()
+        rule.onNodeWithText("at Star Ferry Bus Terminus", substring = true).assertExists()
         rule.onNodeWithText("Exchange Square Bus Terminus").performClick()
         rule.onNodeWithText("→ Tsz Wan Shan (Central)").performTouchInput { longClick() }
         assertEquals(listOf("open 001027", "remove 5C"), log)
@@ -406,12 +406,12 @@ class ScreensTest {
         shot("routes")
         rule.onNodeWithText("Citybus").performClick()
         rule.onNodeWithText("\u2192 Happy Valley (Upper)").assertExists()
-        rule.onAllNodesWithText("\u2192 STAR FERRY").assertCountEquals(0)
+        rule.onAllNodesWithText("\u2192 Star Ferry").assertCountEquals(0)
         rule.onNodeWithText("All").performClick()
-        rule.onAllNodesWithText("\u2192 STAR FERRY")[0].performClick()
+        rule.onAllNodesWithText("\u2192 Star Ferry")[0].performClick()
         shot("route_stops")
-        rule.onNodeWithText("MIDDLE ROAD").performClick()
-        rule.onNodeWithText("CHATHAM ROAD SOUTH").performTouchInput { longClick() }
+        rule.onNodeWithText("Middle Road").performClick()
+        rule.onNodeWithText("Chatham Road South").performTouchInput { longClick() }
         rule.onNodeWithText("Other direction").performClick()
         assertEquals(listOf("open KMB 1 O", "bus 1 R1", "fav R2", "open KMB 1 I"), log)
     }
@@ -446,9 +446,9 @@ class ScreensTest {
         // "Rd" finds "Road", and stops show even while the route list is still loading.
         rule.onNodeWithText("STOPS · 2").assertExists()
         shot("routes_stop_search")
-        rule.onNodeWithText("Peking Road, Canton Road").performClick()
+        rule.onAllNodesWithText("Peking Road, Canton Road")[1].performClick()  // KMB and Citybus now read the same: KMB first, then Citybus
         query = "碼頭"
-        rule.onNodeWithText("STAR FERRY").performTouchInput { longClick() }
+        rule.onNodeWithText("Star Ferry").performTouchInput { longClick() }
         assertEquals(listOf("stop C1", "fav K2"), log)
     }
 }

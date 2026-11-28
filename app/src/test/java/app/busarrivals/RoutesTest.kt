@@ -20,8 +20,8 @@ class RoutesTest {
     @Test fun kmbKeepsEveryDirectionAndServiceType() {
         assertEquals(13, kmb.size)
         val r1 = kmb.first { it.route == "1" && it.dir == "O" }
-        assertEquals("CHUK YUEN ESTATE", r1.orig.en)
-        assertEquals("STAR FERRY", r1.dest.en)
+        assertEquals("Chuk Yuen Estate", r1.orig.en)
+        assertEquals("Star Ferry", r1.dest.en)
         assertEquals("尖沙咀碼頭", r1.dest.tc)
         assertTrue(kmb.single { it.route == "101" && it.dir == "O" && it.serviceType == 2 }.special)
     }
