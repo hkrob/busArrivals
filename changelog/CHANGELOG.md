@@ -4,6 +4,10 @@ Newest first. Each "## version" section is used for that version's GitHub releas
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 The "> " line under each heading is a short summary; What's new shows only that for older releases.
 
+## 2.0.3
+> Send feedback from the About tab
+- About → Send feedback lets you report a problem or suggest an idea. Your email app opens with your message, ready to send, along with the app version, phone model and Android version so we can look into it. You see everything before it's sent.
+
 ## 2.0.2
 > The Routes tab opens instantly
 - The Routes tab opens as quickly as the others. Sorting the route list used to hold up the screen for about half a second each time you opened it.

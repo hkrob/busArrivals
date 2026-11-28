@@ -17,6 +17,10 @@ If you allow it, the app uses your location to centre the map and list the stops
 
 Each request goes straight from your phone to that server. These services keep their own logs under their own policies; the app adds no identifiers of its own.
 
+## Feedback
+
+If you choose About → Send feedback, the app opens your own email app with a message to `busarrivals@robcloud.org` containing what you wrote plus the app version, phone model, Android version and language settings. You see all of it and nothing is sent until you press send in your email app. The app itself sends nothing.
+
 ## On the phone
 
 Your settings, favourite stops and buses, and the stop and route lists are stored in the app's private storage. Android's own backup can include your settings and favourites (not the downloaded lists). Uninstalling the app deletes everything.
@@ -39,4 +43,5 @@ Questions or problems: open an issue at [github.com/hkrob/busArrivals](https://g
 
 - **位置**（可選）：只在手機上用來把地圖移到你所在之處及列出最近的巴士站，絕不會傳送到任何地方。
 - **網絡要求**：到站時間及路線來自政府開放數據（九巴／龍運、城巴）；地圖來自地政總署；每日巴士站列表來自 `hkbus.robcloud.org`（經 Cloudflare）；更新資料來自 `hkbus.robcloud.org` 或 GitHub，更新檔來自 GitHub。這些伺服器會看到你的 IP 地址及你查看的巴士站、路線或地圖範圍，應用程式不會加入任何識別資料。
+- **提供意見**：只有在你選擇「關於 → 提供意見」時，應用程式才會開啟你自己的電郵應用程式，預備寄到 `busarrivals@robcloud.org`，內容包括你寫的意見、應用程式版本、手機型號、Android 版本及語言設定。你按下傳送之前不會寄出任何資料。
 - **手機上的資料**：設定、收藏及下載的列表儲存在應用程式的私人空間；Android 備份只包括設定及收藏。解除安裝會刪除所有資料。

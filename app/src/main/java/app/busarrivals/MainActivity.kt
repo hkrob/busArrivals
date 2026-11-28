@@ -470,10 +470,12 @@ class MainActivity : ComponentActivity() {
             }
             Tab.About -> {
                 val releases = remember { app.busarrivals.about.Changelog.load(this) }
+                val feedback = app.busarrivals.ui.FeedbackDetails.current(vm.currentVersion, "${settings.uiLang.name} (${if (app.busarrivals.Tr.zh) "Chinese" else "English"}), stop names ${settings.lang.name}")
                 AboutContent(
                     AboutUi(vm.currentVersion, releases, settings, update,
                         stopList = if (stops.isEmpty()) null else NumberFormat.getIntegerInstance().format(stops.size) + tr(" stops · ", " 個巴士站 · ") +
-                            (stopsUpdatedAt?.let { stopsUpdatedLabel(java.time.Instant.ofEpochMilli(it), now) } ?: tr("saved on this phone", "已儲存在此手機"))),
+                            (stopsUpdatedAt?.let { stopsUpdatedLabel(java.time.Instant.ofEpochMilli(it), now) } ?: tr("saved on this phone", "已儲存在此手機")),
+                        feedback = feedback),
                     object : AboutActions {
                         override fun setTheme(t: ThemeMode) { vm.setTheme(t) }
                         override fun setDynamic(v: Boolean) { vm.setDynamic(v) }
@@ -489,6 +491,18 @@ class MainActivity : ComponentActivity() {
                         }
                         override fun open(url: String) {
                             runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                        }
+                        override fun sendFeedback(message: String) {
+                            val to = app.busarrivals.ui.FEEDBACK_EMAIL
+                            val mail = app.busarrivals.ui.feedbackIntent(message, feedback)
+                            try {
+                                startActivity(mail)
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                // No email app: keep the text so it isn't lost, and say where to send it.
+                                getSystemService(android.content.ClipboardManager::class.java)
+                                    ?.setPrimaryClip(android.content.ClipData.newPlainText("Feedback", mail.getStringExtra(Intent.EXTRA_TEXT)))
+                                vm.say(tr("No email app found. Your feedback is copied; send it to $to", "找不到電郵應用程式。你的意見已複製，請寄到 $to"))
+                            }
                         }
                     },
                     header,

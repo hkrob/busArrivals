@@ -20,6 +20,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.material3.Text
@@ -254,6 +257,24 @@ class ScreensTest {
         shot("favourites_empty_dark")
     }
 
+    @Test fun feedbackFormNeedsAMessageAndShowsWhatItSends() {
+        val sent = mutableListOf<String>()
+        rule.setContent {
+            BusTheme(ThemeMode.Light, false) {
+                Box(Modifier.fillMaxSize().background(Pal.current.bg)) {
+                    app.busarrivals.ui.FeedbackForm(app.busarrivals.ui.FeedbackDetails("2.0.3", "Samsung SM-S948B", "16 (API 36)", "Auto (English), stop names En"), { sent += it }, { sent += "cancel" })
+                }
+            }
+        }
+        rule.onNodeWithText("Send").assertIsNotEnabled()
+        rule.onNode(hasSetTextAction()).performTextInput("Route 1A is missing")
+        rule.onNodeWithText("Phone: Samsung SM-S948B").assertExists()
+        shot("feedback")
+        rule.onNodeWithText("Send").performClick()
+        rule.onNodeWithText("Cancel").performClick()
+        assertEquals(listOf("Route 1A is missing", "cancel"), sent)
+    }
+
     @Test fun aboutTabHasUpdatesSettingsAndChanges() {
         val log = mutableListOf<String>()
         val info = UpdateInfo("1.0.1", "https://github.com/hkrob/busArrivals/releases/download/v1.0.1/busArrivals-1.0.1.apk", 1, null, "- Faster map")
@@ -272,12 +293,14 @@ class ScreensTest {
                             override fun install(info: UpdateInfo) { log += "install ${info.version}" }
                             override fun allowInstalls() {}
                             override fun open(url: String) { log += url }
+                            override fun sendFeedback(message: String) { log += "feedback $message" }
                         },
                     ) { Header(Tab.About, "Version 1.0.0") }
                 }
             }
         }
         shot("about")
+        rule.onNodeWithText("Send feedback").assertExists()
         rule.onNodeWithText("Update to 1.0.1").performClick()
         rule.onNodeWithText("Update automatically").performClick()
         rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("繁體中文"))

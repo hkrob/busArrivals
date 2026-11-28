@@ -20,9 +20,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +54,8 @@ data class AboutUi(
     val update: UpdateState,
     /** "8,288 stops · updated today 04:17", or null while the list loads. */
     val stopList: String? = null,
+    /** What a feedback email says about the app and phone. */
+    val feedback: FeedbackDetails = FeedbackDetails(version, "", "", ""),
 )
 
 interface AboutActions {
@@ -61,6 +68,8 @@ interface AboutActions {
     fun install(info: UpdateInfo)
     fun allowInstalls()
     fun open(url: String)
+    /** Hands [message] plus [AboutUi.feedback] to the phone's email app. */
+    fun sendFeedback(message: String)
 }
 
 private val features get() = listOf(
@@ -73,6 +82,8 @@ private val features get() = listOf(
 @Composable
 fun AboutContent(ui: AboutUi, actions: AboutActions, header: @Composable () -> Unit) {
     val pal = Pal.current
+    var writing by rememberSaveable { mutableStateOf(false) }
+    if (writing) FeedbackDialog(ui.feedback, onSend = { writing = false; actions.sendFeedback(it) }, onDismiss = { writing = false })
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "#header") { header() }
         item(key = "#intro") {
@@ -91,6 +102,10 @@ fun AboutContent(ui: AboutUi, actions: AboutActions, header: @Composable () -> U
                     }
                 }
             }
+        }
+
+        item(key = "#feedback") {
+            LinkRow(Icons.Outlined.MailOutline, tr("Send feedback", "提供意見"), tr("Report a problem or suggest an idea", "報告問題或提出建議")) { writing = true }
         }
 
         item(key = "#updates") {

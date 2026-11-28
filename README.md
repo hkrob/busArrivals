@@ -33,7 +33,7 @@ A bar along the bottom (a rail down the side in landscape) switches between them
 - **Widget**: favourite buses with their next clock times, soonest first. Refreshes every 15 minutes while on the home screen, on its refresh button, and whenever the app has just fetched favourites; tap a bus to open its page.
 - **Routes**: every KMB/LWB and Citybus route, searched by route number and filtered by company. The same search finds stops by name, in English or Chinese ("Rd", "St" and similar short forms work), nearest first; tap one to open it on the Bus stop tab. Pick one to see its stops in order ("Other direction" flips it); tap a stop for that bus's page there, touch and hold to add the stop to favourites. The route list comes from the operators' route feeds and is kept for a day.
 - **Favourites**: saved buses and stops with their next times. Tap a bus for its bus page, a stop for its arrivals; touch and hold to remove (with Undo).
-- **About**: the stop list's size and when it was built, updates (including automatic updates), app language, stop-name language (English, 繁體中文, or both with the Chinese under the English), theme, data credits, privacy, what's new.
+- **About**: send feedback (opens your email app with the app version and phone model filled in), the stop list's size and when it was built, updates (including automatic updates), app language, stop-name language (English, 繁體中文, or both with the Chinese under the English), theme, data credits, privacy, what's new.
 
 ## Data
 
