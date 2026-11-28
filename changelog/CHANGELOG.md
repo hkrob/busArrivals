@@ -4,6 +4,11 @@ Newest first. Each "## version" section is used for that version's GitHub releas
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 The "> " line under each heading is a short summary; What's new shows only that for older releases.
 
+## 2.0.1
+> Placeholder rows while loading; one style for messages
+- While a stop's arrivals, the route list or a route's stops are loading, you now see grey placeholder rows in their shape instead of "Loading…".
+- Messages such as "Allow notifications to get arrival alerts" now appear in the same bar at the bottom as the favourite messages, instead of a separate pop-up.
+
 ## 2.0.0
 > A new look, 繁體中文, and a much smaller download
 - A bar along the bottom (or down the side in landscape) takes you between Home, Bus stop, Routes, Favourites and About.

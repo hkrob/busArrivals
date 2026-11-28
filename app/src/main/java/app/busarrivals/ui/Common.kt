@@ -37,6 +37,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -199,4 +201,51 @@ fun Refreshable(onRefresh: () -> kotlinx.coroutines.Job, content: @Composable ()
         },
         modifier = Modifier.fillMaxSize(),
     ) { content() }
+}
+
+/** A gentle pulse shared by every placeholder on screen, so they breathe together. */
+@Composable
+private fun skeletonAlpha(): Float {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton")
+    val a by t.animateFloat(
+        initialValue = 0.45f, targetValue = 1f, label = "skeletonAlpha",
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(800), androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+    )
+    return a
+}
+
+/** One placeholder bar, standing in for a line of text that is still loading. */
+@Composable
+fun SkeletonBar(width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp = 14.dp, modifier: Modifier = Modifier) {
+    val pal = Pal.current
+    val a = skeletonAlpha()
+    Box(modifier.size(width, height).clip(RoundedCornerShape(50)).background(pal.subtext.copy(alpha = 0.25f * a)))
+}
+
+/** Rows shaped like the list that's on its way (a badge or dot, two lines, a figure on the right), instead of "Loading…". */
+@Composable
+fun SkeletonRows(count: Int = 4, badge: Boolean = true) {
+    val pal = Pal.current
+    val a = skeletonAlpha()
+    val loading = tr("Loading", "載入中")
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = loading }) {
+        repeat(count) { i ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                val shade = pal.subtext.copy(alpha = 0.25f * a)
+                if (badge) Box(Modifier.size(52.dp, 36.dp).clip(RoundedCornerShape(10.dp)).background(shade))
+                else Box(Modifier.size(10.dp).clip(CircleShape).background(shade))
+                Spacer(Modifier.size(16.dp))
+                Column(Modifier.weight(1f)) {
+                    // Varied widths so it reads as text, not as a grid.
+                    Box(Modifier.fillMaxWidth(listOf(0.7f, 0.55f, 0.8f, 0.6f)[i % 4]).height(16.dp).clip(RoundedCornerShape(50)).background(shade))
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth(listOf(0.4f, 0.5f, 0.35f, 0.45f)[i % 4]).height(12.dp).clip(RoundedCornerShape(50)).background(shade))
+                }
+                Spacer(Modifier.size(16.dp))
+                Box(Modifier.size(40.dp, 24.dp).clip(RoundedCornerShape(50)).background(shade))
+            }
+        }
+    }
 }

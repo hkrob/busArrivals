@@ -178,7 +178,7 @@ private fun RouteSearch(ui: RoutesUi, actions: RoutesActions, header: @Composabl
                 EmptyState(tr("Route list unavailable", "無法取得路線列表"), ui.state.error, tr("Try again", "再試一次"), actions::retry)
             }
             ui.state.all.isEmpty() && stops.isEmpty() -> item(key = "#loading") {
-                Text(tr("Loading routes…", "正在載入路線…"), color = pal.subtext, fontSize = 15.sp, modifier = Modifier.padding(24.dp))
+                SkeletonRows(6)
             }
             results.isEmpty() && stops.isEmpty() -> item(key = "#none") {
                 val who = ui.co?.let { it.name2 + " " } ?: ""
@@ -311,6 +311,7 @@ private fun RouteStops(ui: RoutesUi, v: RouteView, actions: RoutesActions) {
                 modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp),
             )
         }
+        if (v.loading && v.stops.isEmpty()) item(key = "#skeleton") { SkeletonRows(6, badge = false) }
         itemsIndexed(v.stops, key = { i, s -> "s$i:${s.id}" }) { i, s ->
             RouteStopRow(
                 s, i + 1, ui.lang, s.key in ui.favStopKeys, first = i == 0, last = i == v.stops.lastIndex,

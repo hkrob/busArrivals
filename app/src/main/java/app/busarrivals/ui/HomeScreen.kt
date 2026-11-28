@@ -113,7 +113,8 @@ fun HomeContent(ui: HomeUi, actions: HomeActions, header: @Composable () -> Unit
     val title: @Composable () -> Unit = { Header(if (ui.fromUser) tr("Nearest stops", "最近的巴士站") else tr("Stops near the map centre", "地圖中心附近的巴士站"), Modifier.padding(top = 0.dp)) }
     val list: @Composable (Modifier) -> Unit = { mod -> LazyColumn(mod.fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp)) {
             if (ui.offerLocation) item(key = "#locate") { LocationOffer(actions::locate) }
-            if (ui.nearby.isEmpty()) {
+            if (ui.nearby.isEmpty() && ui.loadingStops && !ui.offline) item(key = "#skeleton") { SkeletonRows(4, badge = false) }
+            else if (ui.nearby.isEmpty()) {
                 item(key = "#none") {
                     Text(
                         when {

@@ -182,7 +182,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     /** A short confirmation ("Added to favourites"), shown once. */
     private val _message = MutableStateFlow<Note?>(null)
     val message: StateFlow<Note?> = _message.asStateFlow()
-    private fun say(text: String, undo: (() -> Unit)? = null) { _message.value = Note(text, undo) }
+    fun say(text: String, undo: (() -> Unit)? = null) { _message.value = Note(text, undo) }
 
     private val _bus = MutableStateFlow<BusDetail?>(null)
     val bus: StateFlow<BusDetail?> = _bus.asStateFlow()

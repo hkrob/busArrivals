@@ -116,6 +116,10 @@ private fun FavStopRow(s: FavStop, arrivals: StopArrivals?, lang: Lang, now: Ins
         }
         SecondName(s.name, lang, 15.sp, color = pal.text)
         Spacer(Modifier.height(4.dp))
+        if (soonest.isEmpty() && (arrivals == null || arrivals.loading)) {
+            SkeletonBar(140.dp, 14.dp, Modifier.padding(vertical = 3.dp))
+            return@Column
+        }
         val line = when {
             soonest.isNotEmpty() -> soonest.joinToString("   ") { "${it.route} · ${Arrivals.label(it.next!!, now)}" }
             arrivals == null || arrivals.loading -> tr("Loading…", "載入中…")

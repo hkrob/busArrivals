@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.location.LocationManager
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -147,7 +146,7 @@ class MainActivity : ComponentActivity() {
         val lm = getSystemService(LOCATION_SERVICE) as LocationManager
         val providers = lm.getProviders(true)
         if (providers.isEmpty()) {
-            if (recentre) Toast.makeText(this, tr("Location is turned off", "定位服務已關閉"), Toast.LENGTH_SHORT).show()
+            if (recentre) vm.say(tr("Location is turned off", "定位服務已關閉"))
             return
         }
         providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }?.let {
@@ -161,7 +160,7 @@ class MainActivity : ComponentActivity() {
         runCatching {
             LocationManagerCompat.getCurrentLocation(lm, provider, null as android.os.CancellationSignal?, ContextCompat.getMainExecutor(this), androidx.core.util.Consumer<android.location.Location?> { loc ->
                 if (loc != null) vm.setLocation(LatLon(loc.latitude, loc.longitude), recentre)
-                else if (recentre && vm.location.value == null) Toast.makeText(this, tr("Couldn't find your location", "找不到你的位置"), Toast.LENGTH_SHORT).show()
+                else if (recentre && vm.location.value == null) vm.say(tr("Couldn't find your location", "找不到你的位置"))
             })
         }
     }
@@ -185,13 +184,13 @@ class MainActivity : ComponentActivity() {
             val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
                 locationGranted = hasLocationPermission()
                 if (granted.values.any { it }) fetchLocation(recentre = true)
-                else if (recentreAfterGrant[0]) Toast.makeText(this, tr("Without location, the map starts in Central", "沒有定位，地圖會從中環開始"), Toast.LENGTH_SHORT).show()
+                else if (recentreAfterGrant[0]) vm.say(tr("Without location, the map starts in Central", "沒有定位，地圖會從中環開始"))
             }
             // Alerts need notifications: asked for when the bell is first used, then the alert is set.
             val pendingAlert = remember { intArrayOf(0) }
             val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
                 if (ok) vm.setAlert(pendingAlert[0])
-                else Toast.makeText(this, tr("Allow notifications to get arrival alerts", "請允許通知以接收到站提醒"), Toast.LENGTH_LONG).show()
+                else vm.say(tr("Allow notifications to get arrival alerts", "請允許通知以接收到站提醒"))
             }
             setAlertAction = { minutes ->
                 if (app.busarrivals.alert.AlertService.canPost(this)) vm.setAlert(minutes)

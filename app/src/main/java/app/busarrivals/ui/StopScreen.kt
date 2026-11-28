@@ -147,7 +147,7 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
             item(key = "#empty") {
                 when {
                     ui.arrivals.loading || (ui.arrivals.updatedAt == null && ui.arrivals.error == null) ->
-                        Text(tr("Loading arrivals…", "正在載入到站時間…"), color = pal.subtext, fontSize = 15.sp, modifier = Modifier.padding(24.dp))
+                        SkeletonRows(4)
                     ui.waitingForIndex ->
                         EmptyState(tr("Still loading Citybus stops", "仍在載入城巴巴士站"), tr("Citybus routes for this stop will show once the stop list has finished loading.", "巴士站列表載入完成後，會顯示此站的城巴路線。"))
                     ui.arrivals.updatedAt != null ->

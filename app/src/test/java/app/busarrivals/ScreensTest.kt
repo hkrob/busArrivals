@@ -139,6 +139,22 @@ class ScreensTest {
         assertEquals(listOf("fav 6", "sort Route", "bus 1", "map"), noStop.log)
     }
 
+    @Test fun stopTabWhileLoadingShowsPlaceholderRows() {
+        rule.setContent {
+            BusTheme(ThemeMode.Light, false) {
+                Box(Modifier.fillMaxSize().background(Pal.current.bg)) {
+                    StopContent(
+                        StopUi(starFerry, Lang.En, StopArrivals(loading = true), ArrivalSort.Next, now, false, emptySet(), null),
+                        noStop,
+                        { Header(Tab.Stop, "Updating…") },
+                    ) { mod -> Box(mod.background(Color(0xFFDDE5EC))) }
+                }
+            }
+        }
+        rule.onNodeWithContentDescription("Loading").assertExists()
+        shot("stop-loading")
+    }
+
     @Test fun stopTabDark() {
         rule.setContent {
             BusTheme(ThemeMode.Amoled, false) {
