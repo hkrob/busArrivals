@@ -1,6 +1,6 @@
 name: Stop list
 
-# Builds the app's stop list (KMB/LWB + Citybus) from the government feeds once a day and uploads it to R2,
+# Builds the app's stop list (KMB/LWB + Citybus) from the government feeds twice a day and uploads it to R2,
 # where the app downloads it as one file (https://hkbus.robcloud.org/stops-v1.json.gz) instead of making
 # ~3,300 Citybus requests itself. If this job stops working, the app notices the file is over 3 days old and
 # builds the list on the phone again, so nothing breaks; GitHub emails the owner about the failed run.
@@ -10,7 +10,10 @@ name: Stop list
 
 on:
   schedule:
-    - cron: "30 20 * * *" # 04:30 Hong Kong time, before the morning rush
+    # Twice a day, off the hour and half hour, where GitHub delays and drops the most scheduled runs.
+    # One skipped run then costs half a day, not a whole one.
+    - cron: "17 20 * * *" # 04:17 Hong Kong time, before the morning rush
+    - cron: "47 8 * * *"  # 16:47 Hong Kong time
   workflow_dispatch:
   push:
     branches: [main]
