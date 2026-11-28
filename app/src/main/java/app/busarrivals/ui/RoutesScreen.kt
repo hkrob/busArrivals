@@ -98,17 +98,20 @@ fun filterRoutes(all: List<RouteInfo>, query: String, co: Company?): List<RouteI
     return filterRouteList(all, q, co)
 }
 
-private fun filterRouteList(all: List<RouteInfo>, query: String, co: Company?): List<RouteInfo> =
-    all.asSequence()
+private fun filterRouteList(all: List<RouteInfo>, query: String, co: Company?): List<RouteInfo> {
+    val keys = HashMap<String, Arrivals.RouteKey>()
+    fun key(r: RouteInfo) = keys.getOrPut(r.route) { Arrivals.RouteKey.of(r.route) }
+    return all.asSequence()
         .filter { co == null || it.co == co }
         .filter { query.isBlank() || it.route.startsWith(query, ignoreCase = true) }
         .sortedWith { a, b ->
             // An exact match first, so "1" puts route 1 above 1A, 10, 101...
             val exact = compareValues(!a.route.equals(query, true), !b.route.equals(query, true))
-            if (exact != 0) exact else Arrivals.compareRoutes(a.route, b.route).takeIf { it != 0 }
+            if (exact != 0) exact else key(a).compareTo(key(b)).takeIf { it != 0 }
                 ?: compareValuesBy(a, b, { it.co }, { it.serviceType }, { it.dir != "O" })
         }
         .toList()
+}
 
 /** At most this many stops are listed: past that, the search is too vague to scroll through. */
 const val MAX_STOP_RESULTS = 60

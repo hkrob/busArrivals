@@ -302,6 +302,14 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
 
     private val _routes = MutableStateFlow(RoutesState())
     val routes: StateFlow<RoutesState> = _routes.asStateFlow()
+
+    init {
+        // Read the saved route list in the background at start, so the Routes tab has it the moment it opens.
+        viewModelScope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { c.catalog.cached() }.getOrNull() }
+                ?.let { saved -> if (_routes.value.all.isEmpty()) _routes.update { it.copy(all = saved) } }
+        }
+    }
     private val _routeQuery = MutableStateFlow("")
     val routeQuery: StateFlow<String> = _routeQuery.asStateFlow()
     /** Company filter on the Routes tab; null shows both. */
@@ -317,9 +325,11 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     fun loadRoutes(force: Boolean = false) {
         if (_routes.value.loading) return
         if (!force && _routes.value.all.isNotEmpty() && _routes.value.error == null) return
-        c.catalog.cached()?.let { if (_routes.value.all.isEmpty()) _routes.value = RoutesState(it) }
         _routes.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
+            // The saved list is read off the UI thread, so opening the tab never waits on storage.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { c.catalog.cached() }
+                ?.let { saved -> if (_routes.value.all.isEmpty()) _routes.update { it.copy(all = saved) } }
             _routes.value = try {
                 RoutesState(c.catalog.load(force))
             } catch (e: Exception) {

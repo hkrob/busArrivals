@@ -41,14 +41,30 @@ object Arrivals {
     /** "1" < "2" < "10" < "10A" < "N10" — numbers numerically, prefixes after plain numbers. */
     val routeOrder: Comparator<RouteArrivals> = Comparator { a, b -> compareRoutes(a.route, b.route) }
 
-    fun compareRoutes(a: String, b: String): Int {
-        val ra = Regex("^([A-Z]*)(\\d*)(.*)$").find(a.uppercase())!!.destructured
-        val rb = Regex("^([A-Z]*)(\\d*)(.*)$").find(b.uppercase())!!.destructured
-        val (pa, na, sa) = ra
-        val (pb, nb, sb) = rb
-        if (pa != pb) return when { pa.isEmpty() -> -1; pb.isEmpty() -> 1; else -> pa.compareTo(pb) }
-        val c = (na.toIntOrNull() ?: Int.MAX_VALUE).compareTo(nb.toIntOrNull() ?: Int.MAX_VALUE)
-        return if (c != 0) c else sa.compareTo(sb)
+    fun compareRoutes(a: String, b: String): Int = RouteKey.of(a).compareTo(RouteKey.of(b))
+
+    /**
+     * A route number split for sorting: letters before the number ("N", "NA"), the number, then the rest ("A", "X").
+     * Parsed by hand: this runs thousands of times when the Routes tab sorts every route, and building a Regex
+     * per comparison there cost about half a second on the UI thread.
+     */
+    class RouteKey private constructor(val prefix: String, val number: Int, val suffix: String) : Comparable<RouteKey> {
+        override fun compareTo(other: RouteKey): Int {
+            if (prefix != other.prefix) return when { prefix.isEmpty() -> -1; other.prefix.isEmpty() -> 1; else -> prefix.compareTo(other.prefix) }
+            val c = number.compareTo(other.number)
+            return if (c != 0) c else suffix.compareTo(other.suffix)
+        }
+        companion object {
+            fun of(route: String): RouteKey {
+                val s = route.uppercase()
+                var i = 0
+                while (i < s.length && s[i] in 'A'..'Z') i++
+                var j = i
+                while (j < s.length && s[j].isDigit()) j++
+                val n = if (j > i) s.substring(i, j).toIntOrNull() ?: Int.MAX_VALUE else Int.MAX_VALUE
+                return RouteKey(s.substring(0, i), n, s.substring(j))
+            }
+        }
     }
 
     /** Whole minutes until [t], never negative: a bus due now (or just past) reads 0. */

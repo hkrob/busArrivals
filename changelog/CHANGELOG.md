@@ -4,6 +4,10 @@ Newest first. Each "## version" section is used for that version's GitHub releas
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 The "> " line under each heading is a short summary; What's new shows only that for older releases.
 
+## 2.0.2
+> The Routes tab opens instantly
+- The Routes tab opens as quickly as the others. Sorting the route list used to hold up the screen for about half a second each time you opened it.
+
 ## 2.0.1
 > Placeholder rows while loading; one style for messages
 - While a stop's arrivals, the route list or a route's stops are loading, you now see grey placeholder rows in their shape instead of "Loading…".
