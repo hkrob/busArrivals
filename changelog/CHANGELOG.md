@@ -4,6 +4,11 @@ Newest first. Each "## version" section is used for that version's GitHub releas
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 The "> " line under each heading is a short summary; What's new shows only that for older releases.
 
+## 2.0.5
+> Problems are easier to spot
+- When live bus times can't load, or you're offline, the status at the top shows a red ✕ instead of just a red dot.
+- When only some times are working, or they haven't been checked lately, it shows an amber !.
+
 ## 2.0.4
 > Updates no longer get stuck on "Downloading 100%"
 - If Android paused the app while it was downloading an update in the background, the About tab could show "Downloading 100%" until you closed the app. The download now finishes on its own and goes on to install.
