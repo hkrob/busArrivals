@@ -4,6 +4,18 @@ Newest first. Each "## version" section is used for that version's GitHub releas
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 The "> " line under each heading is a short summary; What's new shows only that for older releases.
 
+## 2.0.0
+> A new look, 繁體中文, and a much smaller download
+- A bar along the bottom (or down the side in landscape) takes you between Home, Bus stop, Routes, Favourites and About.
+- The app's own text is now in Traditional Chinese too. It follows your phone's language, or pick one under About → App language.
+- Pull down to refresh a stop, a bus or your favourites. Arrival minutes roll over as they count down, and screens slide and fade between each other.
+- Adding or removing a favourite shows a message with Undo.
+- In landscape, Home puts the list of stops beside the map.
+- No more location prompt the moment the app opens: Home offers it when it's useful, and the app works fine without it.
+- If you open the app offline for the first time, it now loads the bus stops by itself once you're back online.
+- The download is about 3.5 MB instead of 15 MB.
+- A privacy page (linked from About) lists everything the app sends over the network. There are still no accounts, ads or tracking.
+
 ## 1.11.1
 > A shorter What's new
 - What's new on the About tab is shorter: this version in full, then a one-line summary of each of the three before it, with a link to every release.
