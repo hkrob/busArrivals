@@ -1,5 +1,6 @@
 package app.busarrivals.ui
 
+import androidx.compose.ui.text.withStyle
 import androidx.compose.animation.togetherWith
 import app.busarrivals.tr
 import androidx.compose.foundation.background
@@ -171,11 +172,17 @@ fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, o
     val pal = Pal.current
     val next = r.next
     val later = r.times.drop(1).take(2).map { Arrivals.minutes(it, now) }
+    // On a route both companies run (619: KMB and Citybus) each time is marked with its company's colour.
+    val joint = r.cos != null && r.partner != null
     val detail = when {
         later.isNotEmpty() -> tr("then ", "其後 ") + later.joinToString(", ") + tr(" min", " 分鐘")
         else -> r.remark.of(lang)
     }
-    val spoken = tr("Route ", "路線 ") + r.route + tr(" to ", " 往 ") + r.dest.of(lang) + ", " + (next?.let { Arrivals.label(it, now) } ?: tr("no time given", "沒有時間")) + if (favourite) tr(", favourite", "，已收藏") else ""
+    fun whose(i: Int) = if (joint) " (" + r.coAt(i).name2 + ")" else ""
+    val spoken = tr("Route ", "路線 ") + r.route + tr(" to ", " 往 ") + r.dest.of(lang) + ", " +
+        (next?.let { Arrivals.label(it, now) + whose(0) } ?: tr("no time given", "沒有時間")) +
+        (if (later.isNotEmpty()) ", " + tr("then ", "其後 ") + later.mapIndexed { i, m -> "$m" + tr(" min", " 分鐘") + whose(i + 1) }.joinToString(", ") else "") +
+        if (favourite) tr(", favourite", "，已收藏") else ""
     Row(
         Modifier.fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongPress, onLongClickLabel = if (favourite) tr("Remove from favourites", "從收藏移除") else tr("Add to favourites", "加入收藏"))
@@ -191,10 +198,25 @@ fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, o
                 if (favourite) Icon(Icons.Filled.Star, null, tint = pal.warning, modifier = Modifier.padding(start = 6.dp).size(16.dp))
             }
             SecondName(r.dest, lang, 14.sp, color = pal.text, modifier = Modifier.padding(start = 18.dp))
-            val sub = listOfNotNull(subtitle, detail.takeIf { it.isNotBlank() }).joinToString(" · ")
-            if (sub.isNotBlank()) Text(sub, color = pal.subtext, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (joint && later.isNotEmpty()) {
+                val text = androidx.compose.ui.text.buildAnnotatedString {
+                    subtitle?.let { append("$it · ") }
+                    append(tr("then ", "其後 "))
+                    later.forEachIndexed { i, m ->
+                        if (i > 0) append(", ")
+                        withStyle(androidx.compose.ui.text.SpanStyle(color = companyColor(r.coAt(i + 1)))) { append("● ") }
+                        append("$m")
+                    }
+                    append(tr(" min", " 分鐘"))
+                }
+                Text(text, color = pal.subtext, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else {
+                val sub = listOfNotNull(subtitle, detail.takeIf { it.isNotBlank() }).joinToString(" · ")
+                if (sub.isNotBlank()) Text(sub, color = pal.subtext, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
         Spacer(Modifier.width(8.dp))
+        if (joint && next != null) Box(Modifier.padding(end = 6.dp).size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(companyColor(r.coAt(0))))
         // The minutes roll down as they count down, so a change catches the eye without a jump.
         androidx.compose.animation.AnimatedContent(
             targetState = next?.let { Arrivals.minutes(it, now) },

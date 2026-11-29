@@ -82,6 +82,12 @@ object AlertLogic {
         data object Lost : Step
     }
 
+    /**
+     * Polls in a row without the bus before giving up. On a route both companies run, one company's times can be
+     * missing from a poll (its request failed), and the bus being watched may be that company's.
+     */
+    const val LOST_POLLS = 2
+
     fun step(target: Instant, times: List<Instant>, now: Instant, minutes: Int): Step {
         val at = follow(target, times) ?: return Step.Lost
         return if (Duration.between(now, at) <= Duration.ofMinutes(minutes.toLong())) Step.Alert(at) else Step.Wait(at)
@@ -132,10 +138,12 @@ class AlertService : Service() {
         var target = Instant.ofEpochMilli(start.target)
         val began = System.currentTimeMillis()
         var failures = 0
+        var missing = 0
         while (scope.isActive) {
             val now = Instant.now()
             val times: List<Instant>? = try {
-                Arrivals.group(c.etas.arrivals(start.stop, start.route), now)
+                // With the other company's buses on a joint route: the bus being watched may be either company's.
+                c.etas.rows(start.stop, start.route, now)
                     .firstOrNull { it.co == start.co && it.route == start.route && it.dir == start.dir && it.serviceType == start.serviceType }
                     ?.times.orEmpty()
             } catch (e: Exception) {
@@ -148,8 +156,9 @@ class AlertService : Service() {
                 failures = 0
                 when (val s = AlertLogic.step(target, times, now, start.minutes)) {
                     is AlertLogic.Step.Alert -> return finish(Outcome.Due(start, s.at))
-                    AlertLogic.Step.Lost -> return finish(Outcome.Lost(start))
+                    AlertLogic.Step.Lost -> if (++missing >= AlertLogic.LOST_POLLS) return finish(Outcome.Lost(start))
                     is AlertLogic.Step.Wait -> {
+                        missing = 0
                         target = s.at
                         val updated = start.copy(target = target.toEpochMilli())
                         _active.value = updated

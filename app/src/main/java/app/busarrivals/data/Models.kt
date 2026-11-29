@@ -86,8 +86,15 @@ data class RouteArrivals(
     /** Upcoming times, soonest first. Empty when the operator only had a remark. */
     val times: List<Instant>,
     val remark: Names,
+    /** On a route both companies run (see JointRoutes): which company each of [times] is. Null on other routes. */
+    val cos: List<Company>? = null,
+    /** On a route both companies run: the other company, with its note. */
+    val partner: JointInfo? = null,
 ) {
     val next: Instant? get() = times.firstOrNull()
+
+    /** Which company runs the bus at [i] in [times]. */
+    fun coAt(i: Int): Company = cos?.getOrNull(i) ?: co
     fun favKey(stopKey: String) = FavRoute.key(co, route, dir, serviceType, stopKey)
 }
 

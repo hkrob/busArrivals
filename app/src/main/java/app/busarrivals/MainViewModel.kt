@@ -206,8 +206,10 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
                 val line = async { runCatching { c.routes.line(d.row.co, d.row.route, d.row.dir, d.row.serviceType, d.stop) }.getOrNull() }
                 val now = Instant.now()
                 _now.value = now
-                val row = Arrivals.group(times.await(), now).firstOrNull { it.co == d.row.co && it.route == d.row.route && it.dir == d.row.dir && it.serviceType == d.row.serviceType }
-                    ?: d.row.copy(times = emptyList())
+                // Joint routes: the other company's buses too. Every row goes in so only the main service gets them.
+                val rows = c.etas.withPartners(d.stop, Arrivals.group(times.await(), now), now)
+                val row = rows.firstOrNull { it.co == d.row.co && it.route == d.row.route && it.dir == d.row.dir && it.serviceType == d.row.serviceType }
+                    ?: d.row.copy(times = emptyList(), cos = null, partner = null)
                 val l = line.await()
                 d.copy(row = row, line = l ?: d.line, loading = false, updatedAt = now,
                     error = if (l == null && d.line == null) tr("Couldn't load the route", "無法載入路線") else null)
@@ -436,7 +438,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         val etas = c.etas.arrivals(s)
         val now = Instant.now()
         _now.value = now
-        StopArrivals(Arrivals.group(etas, now), now, loading = false, error = null)
+        StopArrivals(c.etas.withPartners(s, Arrivals.group(etas, now), now), now, loading = false, error = null)
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
         // Keep the last good times on screen; just say they couldn't be refreshed.

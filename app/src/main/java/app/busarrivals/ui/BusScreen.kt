@@ -151,6 +151,7 @@ fun BusContent(
                     SecondName(r.dest, ui.lang, 17.sp, color = pal.text, maxLines = 2, modifier = Modifier.padding(start = 24.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CompanyTag(r.co)
+                        r.partner?.let { CompanyTag(it.co) }
                         Text(tr("at ", "於 ") + d.stop.name.of(ui.lang), color = pal.subtext, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -184,6 +185,12 @@ fun BusContent(
                 else -> line.stops.size.toString() + tr(" stops · ", " 個站 · ") + busWhere(line, ui.lang)
             }
             Text(summary, color = pal.subtext, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp))
+            // The line follows this company's buses only; the times above include both.
+            r.partner?.let { p ->
+                Text(tr("Shows ${r.co.name2} buses. ${p.co.name2} also runs this route; its buses are in the times above.",
+                    "只顯示${r.co.name2}巴士。${p.co.name2}亦行走此路線，其班次已包括在上面的時間。"),
+                    color = pal.subtext, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp))
+            }
         }
         if (line != null) {
             val passed = line.busBefore ?: 0
@@ -279,7 +286,7 @@ private fun NextArrivals(ui: BusUi) {
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
             r.times.take(3).forEachIndexed { i, t ->
                 val m = Arrivals.minutes(t, ui.now)
-                Column(Modifier.semantics(mergeDescendants = true) { contentDescription = (if (m == 0L) tr("Due", "即將到站") else tr("$m minutes", "$m 分鐘")) + tr(", at ", "，") + clockOf(t) }) {
+                Column(Modifier.semantics(mergeDescendants = true) { contentDescription = (if (m == 0L) tr("Due", "即將到站") else tr("$m minutes", "$m 分鐘")) + tr(", at ", "，") + clockOf(t) + (if (r.partner != null) ", " + r.coAt(i).name2 else "") }) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         if (m == 0L) {
                             Text(tr("Due", "即將到站"), color = pal.positive, fontSize = if (i == 0) 40.sp else 26.sp, fontWeight = FontWeight.Bold)
@@ -289,10 +296,21 @@ private fun NextArrivals(ui: BusUi) {
                         }
                     }
                     Text(clockOf(t), color = pal.subtext, fontSize = 13.sp)
+                    if (r.partner != null) Box(Modifier.padding(top = 4.dp)) { CompanyTag(r.coAt(i)) }
                 }
             }
         }
-        r.remark.of(ui.lang).takeIf { it.isNotBlank() }?.let { Text(it, color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+        val p = r.partner
+        if (p == null) {
+            r.remark.of(ui.lang).takeIf { it.isNotBlank() }?.let { Text(it, color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+        } else {
+            // Each company's own note ("Scheduled Bus"), for the companies among the times shown.
+            val shown = r.times.take(3).indices.map { r.coAt(it) }.toSet()
+            listOf(r.co to r.remark, p.co to p.remark).forEach { (co, rm) ->
+                val text = rm.of(ui.lang)
+                if (co in shown && text.isNotBlank()) Text(co.name2 + tr(": ", "：") + text, color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
     }
 }
 

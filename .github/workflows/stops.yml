@@ -4,6 +4,8 @@ name: Stop list
 # where the app downloads it as one file (https://hkbus.robcloud.org/stops-v1.json.gz) instead of making
 # ~3,300 Citybus requests itself. If this job stops working, the app notices the file is over 3 days old and
 # builds the list on the phone again, so nothing breaks; GitHub emails the owner about the failed run.
+# It also uploads joint-v1.json.gz: which KMB and Citybus stops pair up on the routes both companies run (such as
+# 619), so the apps can show both companies' buses together. Optional: without it the apps show one company's times.
 #
 # Needs repository secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY (an R2 API token with
 # Object Read & Write on the "busarrivals" bucket only). Without them it still builds and checks the feeds.
@@ -33,8 +35,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build the stop list from DATA.GOV.HK
-        run: python3 tools/build_stops.py stops-v1.json.gz
+      - name: Build the stop list (and the joint-route table) from DATA.GOV.HK
+        run: python3 tools/build_stops.py stops-v1.json.gz joint-v1.json.gz
 
       - name: Upload to R2
         env:
@@ -56,6 +58,17 @@ jobs:
             --cache-control "public, max-age=3600" \
             --no-progress
           echo "uploaded=true" >> "$GITHUB_ENV"
+          # The joint-route table (routes KMB and Citybus run together) is optional: the apps work without it, so a
+          # missing file or a failed upload is a warning, never a failed run.
+          if [ -f joint-v1.json.gz ]; then
+            aws s3 cp joint-v1.json.gz s3://busarrivals/joint-v1.json.gz \
+              --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
+              --content-type application/gzip \
+              --cache-control "public, max-age=3600" \
+              --no-progress || echo "::warning::Couldn't upload joint-v1.json.gz"
+          else
+            echo "::warning::No joint-route table this run (see the build step's output)"
+          fi
 
       - name: Check what's served is this build
         if: env.uploaded == 'true'

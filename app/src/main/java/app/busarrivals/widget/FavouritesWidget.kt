@@ -146,7 +146,7 @@ object WidgetData {
         val byStop: Map<String, List<RouteArrivals>?> = withTimeoutOrNull(10_000) {
             coroutineScope {
                 favs.distinctBy { it.stop.key }.map { f ->
-                    async { f.stop.key to runCatching { Arrivals.group(c.etas.arrivals(f.stop.toStop()), now) }.getOrNull() }
+                    async { f.stop.key to runCatching { c.etas.rows(f.stop.toStop(), now) }.getOrNull() }
                 }.awaitAll().toMap()
             }
         } ?: emptyMap()
