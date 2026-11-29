@@ -4,6 +4,12 @@ Newest first. Each "## version" section is used for that version's GitHub releas
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 The "> " line under each heading is a short summary; What's new shows only that for older releases.
 
+## 2.1.0
+> Routes run by both KMB and Citybus show both companies' buses
+- On routes the two companies run together, such as 619, 116 and 101, the times now include both companies' buses, soonest first, on the Bus stop and Favourites tabs, the bus page and the widget. In the app each time is marked with a red (KMB) or yellow (Citybus) dot, and the bus page tags each of the next arrivals KMB or CTB.
+- An arrival alert can follow either company's bus.
+- The route line on the bus page still follows the company you opened; a note says the other company's buses are in the times above.
+
 ## 2.0.6
 > KMB stop names no longer in capitals
 - KMB stops and destinations now read like Citybus ones: "Hill Road" rather than "HILL ROAD". Abbreviations such as MTR, BBI and HK stay as they are.
