@@ -78,7 +78,8 @@ private class StopMarker(map: MapView, val stop: Stop, private val onLong: (Stop
     }
 }
 
-private fun dot(context: Context, fill: Int, ring: Int, sizeDp: Float, ringDp: Float): BitmapDrawable {
+/** A round marker; with [fill2], half of each colour (a stand both companies share). */
+private fun dot(context: Context, fill: Int, ring: Int, sizeDp: Float, ringDp: Float, fill2: Int? = null): BitmapDrawable {
     val d = context.resources.displayMetrics.density
     val px = (sizeDp * d).toInt()
     val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
@@ -87,9 +88,21 @@ private fun dot(context: Context, fill: Int, ring: Int, sizeDp: Float, ringDp: F
     p.color = ring
     c.drawCircle(px / 2f, px / 2f, px / 2f, p)
     p.color = fill
-    c.drawCircle(px / 2f, px / 2f, px / 2f - ringDp * d, p)
+    val r = px / 2f - ringDp * d
+    if (fill2 == null) c.drawCircle(px / 2f, px / 2f, r, p) else {
+        val oval = android.graphics.RectF(px / 2f - r, px / 2f - r, px / 2f + r, px / 2f + r)
+        c.drawArc(oval, 90f, 180f, true, p)
+        p.color = fill2
+        c.drawArc(oval, 270f, 180f, true, p)
+    }
     return BitmapDrawable(context.resources, bmp)
 }
+
+/** One marker per company mix a stop can have: either company alone, or a shared stand (shown company first). */
+private fun dots(context: Context, ring: Int, sizeDp: Float, ringDp: Float): Map<List<Company>, BitmapDrawable> =
+    listOf(listOf(Company.KMB), listOf(Company.CTB), listOf(Company.CTB, Company.KMB), listOf(Company.KMB, Company.CTB)).associateWith { cos ->
+        dot(context, companyColor(cos[0]).toArgb(), ring, sizeDp, ringDp, cos.getOrNull(1)?.let { companyColor(it).toArgb() })
+    }
 
 data class MapCamera(val center: LatLon, val zoom: Double)
 
@@ -119,19 +132,10 @@ fun BusMap(
     val tap by rememberUpdatedState(onTap)
     val long by rememberUpdatedState(onLongPress)
     val cam by rememberUpdatedState(onCamera)
-    val icons = remember(accent) {
-        mapOf(
-            Company.KMB to dot(context, companyColor(Company.KMB).toArgb(), android.graphics.Color.WHITE, 18f, 2.5f),
-            Company.CTB to dot(context, companyColor(Company.CTB).toArgb(), android.graphics.Color.WHITE, 18f, 2.5f),
-            null to dot(context, accent.toArgb(), android.graphics.Color.WHITE, 26f, 4f),
-        )
-    }
-    val favIcons = remember(accent) {
-        Company.entries.associateWith { dot(context, companyColor(it).toArgb(), accent.toArgb(), 24f, 4f) }
-    }
-    val pins = remember(accent) {
-        Company.entries.associateWith { dot(context, companyColor(it).toArgb(), accent.toArgb(), 30f, 5f) }
-    }
+    val icons = remember(accent) { dots(context, android.graphics.Color.WHITE, 18f, 2.5f) }
+    val meDot = remember(accent) { dot(context, accent.toArgb(), android.graphics.Color.WHITE, 26f, 4f) }
+    val favIcons = remember(accent) { dots(context, accent.toArgb(), 24f, 4f) }
+    val pins = remember(accent) { dots(context, accent.toArgb(), 30f, 5f) }
 
     val map = remember {
         MapView(context).apply {
@@ -191,14 +195,15 @@ fun BusMap(
         visible.forEach { s ->
             val fav = s.key in favKeys
             val existing = markers[s.key]
-            if (existing != null && (existing.relatedObject as? Boolean) == fav) return@forEach
+            // The same stop: a stop that became a shared stand keeps its key but needs its two-colour dot.
+            if (existing != null && existing.relatedObject == (fav to s)) return@forEach
             existing?.let { map.overlays.remove(it) }
             val m = StopMarker(map, s) { long(it) }.apply {
                 position = GeoPoint(s.lat, s.lon)
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                icon = if (s.key == highlight) pins[s.co] else if (fav) favIcons[s.co] else icons[s.co]
+                icon = if (s.key == highlight) pins[s.cos] else if (fav) favIcons[s.cos] else icons[s.cos]
                 title = s.name.of(lang)
-                relatedObject = fav
+                relatedObject = fav to s
                 setInfoWindow(null)
                 setOnMarkerClickListener { _, _ -> tap(s); true }
             }
@@ -210,7 +215,7 @@ fun BusMap(
         map.overlays.remove(meMarker)
         if (me != null) {
             meMarker.position = GeoPoint(me.lat, me.lon)
-            meMarker.icon = icons[null]
+            meMarker.icon = meDot
             map.overlays.add(meMarker)
         }
         map.invalidate()
@@ -294,7 +299,7 @@ fun StopMap(stop: Stop, me: LatLon?, dark: Boolean, lang: Lang, accent: androidx
         map.invalidate()
         onDispose { map.overlays.remove(labels); labels.onDetach(map) }
     }
-    val pin = remember(stop.co, accent) { dot(context, companyColor(stop.co).toArgb(), accent.toArgb(), 30f, 5f) }
+    val pin = remember(stop.cos, accent) { dot(context, companyColor(stop.co).toArgb(), accent.toArgb(), 30f, 5f, stop.other?.let { companyColor(it.co).toArgb() }) }
     val meIcon = remember(accent) { dot(context, accent.toArgb(), android.graphics.Color.WHITE, 22f, 3.5f) }
     LaunchedEffect(stop.key, me, pin) {
         map.overlays.removeAll { it is Marker }

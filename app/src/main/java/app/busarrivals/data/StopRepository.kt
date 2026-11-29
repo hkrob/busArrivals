@@ -85,8 +85,20 @@ class StopRepository(
     /** [s] as the app now knows it (merged, with all its ids), or [s] itself if it isn't in the list yet. */
     fun resolve(s: Stop): Stop = find(s.key) ?: s
 
+    /** Shared stands from the joint-route table (see [StandMerge]); empty without one. */
+    @Volatile private var stands: List<List<String>> = emptyList()
+
+    /** New shared stands (the joint-route table loaded or changed): the stop list is rebuilt with them. */
+    @Synchronized
+    fun setStands(list: List<List<String>>) {
+        if (list == stands) return
+        stands = list
+        if (kmb.isNotEmpty() || ctb != null) publish()
+    }
+
+    @Synchronized
     private fun publish() {
-        val all = StopMerge.merge(kmb + ctb?.stops.orEmpty())
+        val all = StandMerge.merge(StopMerge.merge(kmb + ctb?.stops.orEmpty()), stands)
         byKey = StopMerge.index(all)
         _stops.value = all
         noteAge()

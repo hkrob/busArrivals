@@ -62,6 +62,8 @@ data class StopUi(
     val distance: Double?,
     /** Citybus stops can't list routes until the stop index has been built. */
     val waitingForIndex: Boolean = false,
+    /** Whether a row is a favourite bus here; by default by its key (see MainViewModel.isFavRoute). */
+    val isFavRoute: ((RouteArrivals) -> Boolean)? = null,
 )
 
 interface StopActions {
@@ -129,7 +131,7 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CompanyTag(stop.co)
+                    stop.cos.forEach { CompanyTag(it) }
                     val bits = listOfNotNull(
                         ui.distance?.let { tr("", "距離 ") + Geo.distanceLabel(it) + tr(" away", "") },
                         ui.arrivals.updatedAt?.let { updatedLabel(it) },
@@ -157,7 +159,7 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
             }
         }
         items(rows, key = { "${it.co}:${it.route}:${it.dir}:${it.serviceType}" }) { r -> Column(Modifier.animateItem()) {
-            ArrivalRow(r, ui.lang, ui.now, favourite = r.favKey(stop.key) in ui.favRouteKeys, onClick = { actions.openBus(r) }, onLongPress = { actions.toggleFavRoute(r) })
+            ArrivalRow(r, ui.lang, ui.now, favourite = ui.isFavRoute?.invoke(r) ?: (r.favKey(stop.key) in ui.favRouteKeys), onClick = { actions.openBus(r) }, onLongPress = { actions.toggleFavRoute(r) })
             HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
         } }
         if (rows.isNotEmpty()) item(key = "#hint") {

@@ -51,12 +51,43 @@ data class Stop(
     val lon: Double,
     /** Other ids for the same spot: the operator lists some stands more than once (see [StopMerge]). */
     val alt: List<String> = emptyList(),
+    /** The other company's stop at the same stand, shown as this one (see [StandMerge]). */
+    val other: Stand? = null,
 ) {
     /** Unique across operators: KMB and Citybus number their stops independently. */
     val key get() = "${co.name}:$id"
-    /** Every id this stop answers to; arrivals are fetched for all of them. */
+    /** Every id of [co] this stop answers to; arrivals are fetched for all of them. */
     val ids get() = listOf(id) + alt
+    /** The companies whose buses stop here: one, or both at a shared stand. */
+    val cos get() = listOfNotNull(co, other?.co)
+    /** This stop's ids at [c]: its own, the shared stand's, or none. */
+    fun idsFor(c: Company): List<String> = when (c) {
+        co -> ids
+        other?.co -> other.ids
+        else -> emptyList()
+    }
+    /** "CO:id" for every id of every company here. */
+    val keys get() = cos.flatMap { c -> idsFor(c).map { "${c.name}:$it" } }
+
+    /**
+     * [c]'s own stop here, under its own key: what a favourite bus or an alert saves, so it finds its bus whether or
+     * not the two companies' stops are shown as one (the pairs come from a table that may not have loaded yet).
+     */
+    fun standOf(c: Company): Stop {
+        val o = other
+        return if (c == co || o == null || o.co != c || o.ids.isEmpty()) this
+        else Stop(c, o.ids.first(), o.name ?: name, lat, lon, o.ids.drop(1))
+    }
 }
+
+/** One company's ids for a stop shown under the other company's stop (see [StandMerge]). */
+@Serializable
+data class Stand(
+    val co: Company,
+    val ids: List<String>,
+    /** That company's own name for it, which search also matches ("Block 8 Richland Gardens"). */
+    val name: Names? = null,
+)
 
 /**
  * One expected departure from the stop. [eta] is null when the operator has no time to give, for instance after the last
@@ -95,6 +126,24 @@ data class RouteArrivals(
 
     /** Which company runs the bus at [i] in [times]. */
     fun coAt(i: Int): Company = cos?.getOrNull(i) ?: co
+
+    /**
+     * Whether this row is the bus a favourite, alert or bus page asks for. At a shared stand a joint route's two rows
+     * become one, so this row also answers for the other company's direction.
+     */
+    /**
+     * This row as seen from [co]'s side: at a shared stand a folded row belongs to the stop's company, but a bus page
+     * or favourite opened for the other company keeps showing that company's route, direction and note.
+     */
+    fun seenAs(co: Company, dir: String, serviceType: Int): RouteArrivals {
+        val p = partner
+        if (co == this.co || p == null || p.co != co) return this
+        return copy(co = co, dir = dir, serviceType = serviceType, remark = p.remark, partner = p.copy(co = this.co, remark = remark, dir = this.dir))
+    }
+
+    fun answersFor(co: Company, route: String, dir: String, serviceType: Int): Boolean =
+        route == this.route && ((co == this.co && dir == this.dir && serviceType == this.serviceType) ||
+            (partner?.co == co && partner.dir == dir && partner.local))
     fun favKey(stopKey: String) = FavRoute.key(co, route, dir, serviceType, stopKey)
 }
 

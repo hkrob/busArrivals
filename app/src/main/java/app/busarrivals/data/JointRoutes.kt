@@ -27,6 +27,8 @@ data class JointTable(
     val builtAt: Long,
     /** route -> company -> direction ("O"/"I") -> stop id -> [the other company's direction, its stop id]. */
     val routes: Map<String, Map<String, Map<String, Map<String, List<String>>>>>,
+    /** Shared stands: [KMB stop id, Citybus stop id], closest first (see [StandMerge]). */
+    val stands: List<List<String>> = emptyList(),
 ) {
     companion object {
         const val URL = "https://hkbus.robcloud.org/joint-v1.json.gz"
@@ -52,8 +54,11 @@ data class JointTable(
 /** The other company's stop and direction for a route at a stop. */
 data class Partner(val co: Company, val dir: String, val id: String)
 
-/** On a merged row: the other company, and its note for its own buses. */
-data class JointInfo(val co: Company, val remark: Names)
+/**
+ * On a merged row: the other company, its direction and its note for its own buses. [local] when its buses were
+ * those of the same shared stand, so its own row was folded into this one.
+ */
+data class JointInfo(val co: Company, val remark: Names, val dir: String = "", val local: Boolean = false)
 
 object JointRoutes {
     private val GONE = Duration.ofMinutes(1)
@@ -81,7 +86,7 @@ object JointRoutes {
      * The row keeps its own company, direction and service type, so favourites, the bus page and alerts find it as
      * before. Only [partner]'s route and direction count (at a terminus Citybus answers for both directions).
      */
-    fun merge(row: RouteArrivals, partner: Partner, etas: List<Eta>, now: Instant): RouteArrivals {
+    fun merge(row: RouteArrivals, partner: Partner, etas: List<Eta>, now: Instant, local: Boolean = false): RouteArrivals {
         val theirs = etas.filter { it.co == partner.co && it.route == row.route && it.dir == partner.dir }.sortedBy { it.seq }
         val pt = theirs.mapNotNull { it.eta }.filter { it.isAfter(now.minus(GONE)) }.distinct()
         if (pt.isEmpty()) return row
@@ -93,7 +98,7 @@ object JointRoutes {
             times = both.map { it.first },
             cos = both.map { it.second },
             // The note of a bus with a time. Citybus lists KMB's departures as rows with no time and "KMB Cycle".
-            partner = JointInfo(partner.co, theirs.firstOrNull { it.eta != null && !it.remark.blank() }?.remark ?: Names("", "")),
+            partner = JointInfo(partner.co, theirs.firstOrNull { it.eta != null && !it.remark.blank() }?.remark ?: Names("", ""), partner.dir, local),
         )
     }
 }
@@ -113,6 +118,9 @@ class JointRepository(
     private var loaded = false
     @Volatile private var failedAt = Long.MIN_VALUE / 2
     private var refreshing: Job? = null
+    private val _current = kotlinx.coroutines.flow.MutableStateFlow<JointTable?>(null)
+    /** The table in use, as it loads and refreshes: the stop list follows it for shared stands. */
+    val current: kotlinx.coroutines.flow.StateFlow<JointTable?> = _current
 
     /**
      * The table to use now, or null. A saved copy is used straight away and refreshed in the background when it's over
@@ -133,6 +141,7 @@ class JointRepository(
             t - savedAt >= REFRESH_MS && t - failedAt >= RETRY_MS
         }
         val usable = JointTable.valid(memory, now())
+        _current.value = usable
         if (!due) return usable
         if (usable != null && scope != null) {
             synchronized(this) { if (refreshing?.isActive != true) refreshing = scope.launch { download() } }
@@ -154,6 +163,7 @@ class JointRepository(
         if (fresh == null) { failedAt = t; return@withLock null }
         memory = fresh
         savedAt = t
+        _current.value = fresh
         fresh
     }
 

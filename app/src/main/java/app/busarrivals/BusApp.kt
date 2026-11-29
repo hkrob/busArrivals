@@ -40,6 +40,9 @@ open class BusApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Shared stands (one stop for KMB's and Citybus's poles at the same spot) come with the joint-route table.
+        container.scope.launch { container.joint.current.collect { t -> container.stops.setStands(t?.stands.orEmpty()) } }
+        container.scope.launch { container.joint.table() }
         // Notifications and the widget speak the app's language too, so keep it current outside the activity.
         container.scope.launch { container.settings.settings.collect { Tr.apply(it.uiLang) } }
         Notifier.ensureChannel(this)

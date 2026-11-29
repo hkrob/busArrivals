@@ -33,6 +33,7 @@ import app.busarrivals.data.FavStop
 import app.busarrivals.data.Lang
 import app.busarrivals.data.Names
 import app.busarrivals.data.RouteArrivals
+import app.busarrivals.data.Stop
 import app.busarrivals.ui.theme.Pal
 import java.time.Instant
 
@@ -42,6 +43,8 @@ data class FavouritesUi(
     val arrivals: Map<String, StopArrivals>,
     val lang: Lang,
     val now: Instant,
+    /** The stop as now shown: one company's, or a shared stand with both. */
+    val shown: (FavStop) -> Stop = { it.toStop() },
 )
 
 interface FavouritesActions {
@@ -54,7 +57,7 @@ interface FavouritesActions {
 
 /** The live row for a favourite bus, or an empty one (no times yet) so it still shows. */
 fun FavouritesUi.rowFor(f: FavRoute): RouteArrivals =
-    arrivals[f.stop.key]?.rows?.firstOrNull { it.favKey(f.stop.key) == f.key }
+    arrivals[f.stop.key]?.rows?.firstOrNull { it.answersFor(f.co, f.route, f.dir, f.serviceType) }?.seenAs(f.co, f.dir, f.serviceType)
         ?: RouteArrivals(f.co, f.route, f.dir, f.serviceType, f.dest, emptyList(), Names("", ""))
 
 @Composable
@@ -89,7 +92,7 @@ fun FavouritesContent(ui: FavouritesUi, actions: FavouritesActions, header: @Com
         if (ui.stops.isNotEmpty()) {
             item(key = "#stops") { Header(tr("Bus stops", "巴士站")) }
             items(ui.stops, key = { "s" + it.key }) { s -> Column(Modifier.animateItem()) {
-                FavStopRow(s, ui.arrivals[s.key], ui.lang, ui.now, { actions.openStop(s) }, { actions.removeStop(s) })
+                FavStopRow(ui.shown(s), ui.arrivals[s.key], ui.lang, ui.now, { actions.openStop(s) }, { actions.removeStop(s) })
                 HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
             } }
         }
@@ -101,7 +104,7 @@ fun FavouritesContent(ui: FavouritesUi, actions: FavouritesActions, header: @Com
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FavStopRow(s: FavStop, arrivals: StopArrivals?, lang: Lang, now: Instant, onClick: () -> Unit, onLongPress: () -> Unit) {
+private fun FavStopRow(s: Stop, arrivals: StopArrivals?, lang: Lang, now: Instant, onClick: () -> Unit, onLongPress: () -> Unit) {
     val pal = Pal.current
     val soonest = Arrivals.sort(arrivals?.rows.orEmpty(), ArrivalSort.Next).filter { it.next != null }.take(3)
     Column(
@@ -112,7 +115,7 @@ private fun FavStopRow(s: FavStop, arrivals: StopArrivals?, lang: Lang, now: Ins
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(s.name.main(lang), color = pal.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            CompanyTag(s.co)
+            s.cos.forEach { CompanyTag(it) }
         }
         SecondName(s.name, lang, 15.sp, color = pal.text)
         Spacer(Modifier.height(4.dp))

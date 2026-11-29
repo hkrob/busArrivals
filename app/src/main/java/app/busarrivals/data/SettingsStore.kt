@@ -98,7 +98,8 @@ class SettingsStore(private val context: Context) {
             p[K.favRoutes] = json.encodeToString(routesSer, ro)
         }
         p[K.stop]?.let { raw -> runCatching { json.decodeFromString(Stop.serializer(), raw) }.getOrNull() }?.let { open ->
-            find(open.key)?.takeIf { it.key != open.key || it.alt != open.alt }?.let { p[K.stop] = json.encodeToString(Stop.serializer(), it) }
+            find(open.key)?.takeIf { it.co == open.co && (it.key != open.key || it.alt != open.alt || it.other != open.other) }
+                ?.let { p[K.stop] = json.encodeToString(Stop.serializer(), it) }
         }
     }
 

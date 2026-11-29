@@ -144,7 +144,7 @@ class AlertService : Service() {
             val times: List<Instant>? = try {
                 // With the other company's buses on a joint route: the bus being watched may be either company's.
                 c.etas.rows(start.stop, start.route, now)
-                    .firstOrNull { it.co == start.co && it.route == start.route && it.dir == start.dir && it.serviceType == start.serviceType }
+                    .firstOrNull { it.answersFor(start.co, start.route, start.dir, start.serviceType) }
                     ?.times.orEmpty()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -268,7 +268,7 @@ class AlertService : Service() {
         /** Opens the app on this bus's page: busarrivals://alert?... */
         private fun openBus(context: Context, r: AlertRequest): PendingIntent {
             val uri = Uri.Builder().scheme("busarrivals").authority("alert")
-                .appendQueryParameter("stop", r.stop.key).appendQueryParameter("route", r.route)
+                .appendQueryParameter("stop", r.stop.key).appendQueryParameter("route", r.route).appendQueryParameter("co", r.co.name)
                 .appendQueryParameter("dir", r.dir).appendQueryParameter("st", r.serviceType.toString())
                 .build()
             val i = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(uri)

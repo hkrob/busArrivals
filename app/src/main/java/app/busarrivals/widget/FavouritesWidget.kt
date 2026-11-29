@@ -121,7 +121,7 @@ object WidgetData {
         val rows = favs.map { f ->
             val live = byStop[f.stop.key]
             if (live != null) anyFresh = true
-            val r = live?.firstOrNull { it.favKey(f.stop.key) == f.key }
+            val r = live?.firstOrNull { it.answersFor(f.co, f.route, f.dir, f.serviceType) }?.seenAs(f.co, f.dir, f.serviceType)
             val old = previous?.rows?.firstOrNull { it.key == f.key }
             WidgetRow(
                 key = f.key, co = f.co, route = f.route,

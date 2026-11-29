@@ -92,7 +92,8 @@ class RouteRepository(private val http: Net, private val stops: StopRepository) 
     private fun names(co: Company): (String) -> Names = { id -> stops.find("${co.name}:$id")?.name ?: Names(id, id) }
 
     suspend fun line(co: Company, route: String, dir: String, serviceType: Int, stop: Stop): RouteLine {
-        val mineIds = stops.resolve(stop).ids.toSet()
+        // At a shared stand, the stand of the route's own company.
+        val mineIds = stops.resolve(stop).idsFor(co).ifEmpty { stops.resolve(stop).ids }.toSet()
         val inbound = dir == "I"
         val now = Instant.now()
         return when (co) {

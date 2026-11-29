@@ -40,10 +40,10 @@ object StopMerge {
         return stops.mapNotNull { s -> mergedByFirst[s.key] ?: s.takeIf { it.key !in absorbed } }
     }
 
-    /** "CO:id" for every id (main and alt) -> the stop it belongs to. */
+    /** "CO:id" for every id (main, alt and a shared stand's) -> the stop it belongs to. */
     fun index(stops: List<Stop>): Map<String, Stop> {
         val m = HashMap<String, Stop>(stops.size * 2)
-        for (s in stops) for (id in s.ids) m.putIfAbsent("${s.co.name}:$id", s)
+        for (s in stops) for (k in s.keys) m.putIfAbsent(k, s)
         return m
     }
 
@@ -52,9 +52,38 @@ object StopMerge {
      * when nothing needs changing. Duplicates (two ids of one stop both saved) collapse to one.
      */
     fun migrate(stops: List<FavStop>, routes: List<FavRoute>, find: (String) -> Stop?): Pair<List<FavStop>, List<FavRoute>>? {
-        fun fix(f: FavStop): FavStop = find(f.key)?.takeIf { it.key != f.key }?.let { FavStop.of(it) } ?: f
+        // Only within a company. A stop shown under the other company's stop (StandMerge) keeps its own key: the pairs
+        // come from a table that can go away, and the favourite must still find its stop when it does.
+        fun fix(f: FavStop): FavStop = find(f.key)?.takeIf { it.key != f.key && it.co == f.co }?.let { FavStop.of(it) } ?: f
         val newStops = stops.map(::fix).distinctBy { it.key }
         val newRoutes = routes.map { r -> fix(r.stop).let { if (it === r.stop) r else r.copy(stop = it) } }.distinctBy { it.key }
         return if (newStops == stops && newRoutes == routes) null else newStops to newRoutes
+    }
+}
+
+/**
+ * A KMB stop and a Citybus stop at the same stand (Aberdeen Street: KMB's pole and Citybus's are 9 m apart) shown as one
+ * stop with both companies' buses. The pairs come with the joint-route table (tools/build_stops.py): the same name,
+ * within 30 m, and buses at both heading the same way, so the stop across the road never pairs. The Citybus stop is
+ * the one shown (its name has the road too); the KMB stop's ids go in [Stop.other]. Without the table nothing changes.
+ */
+object StandMerge {
+    /** [stops] after [StopMerge.merge], with each pair in [stands] ([KMB id, Citybus id], closest first) made one. */
+    fun merge(stops: List<Stop>, stands: List<List<String>>): List<Stop> {
+        if (stands.isEmpty()) return stops
+        val index = StopMerge.index(stops)
+        val shown = HashMap<String, Stop>()
+        val absorbed = HashSet<String>()
+        for (p in stands) {
+            if (p.size != 2) continue
+            // Through the index: KMB lists some stands twice, and the pair may name the id StopMerge folded away.
+            val k = index["KMB:${p[0]}"]?.takeIf { it.co == Company.KMB && it.other == null } ?: continue
+            val c = index["CTB:${p[1]}"]?.takeIf { it.co == Company.CTB && it.other == null } ?: continue
+            if (k.key in absorbed || c.key in shown) continue
+            absorbed += k.key
+            shown[c.key] = c.copy(other = Stand(Company.KMB, k.ids, k.name))
+        }
+        if (shown.isEmpty()) return stops
+        return stops.mapNotNull { s -> shown[s.key] ?: s.takeIf { it.key !in absorbed } }
     }
 }

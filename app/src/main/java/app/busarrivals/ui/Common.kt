@@ -166,6 +166,22 @@ fun RouteBadge(route: String, co: Company, modifier: Modifier = Modifier) {
     }
 }
 
+/** A stop's operator dot: red for KMB, yellow for Citybus, half of each at a stand both share. */
+@Composable
+fun StopDot(s: app.busarrivals.data.Stop, size: androidx.compose.ui.unit.Dp = 10.dp) {
+    val cos = s.cos
+    androidx.compose.foundation.Canvas(Modifier.size(size)) {
+        if (cos.size == 1) drawCircle(companyColor(cos[0]))
+        else {
+            drawArc(companyColor(cos[0]), 90f, 180f, useCenter = true)
+            drawArc(companyColor(cos[1]), 270f, 180f, useCenter = true)
+        }
+    }
+}
+
+/** "KMB / LWB", "Citybus", or both at a shared stand. */
+fun companiesLabel(s: app.busarrivals.data.Stop): String = s.cos.joinToString(" · ") { it.name2 }
+
 /** A small operator tag: "KMB" in red, "CTB" in yellow. */
 @Composable
 fun CompanyTag(co: Company) {

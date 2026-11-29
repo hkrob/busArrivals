@@ -121,7 +121,8 @@ class MainActivity : ComponentActivity() {
             "alert" -> {
                 val stop = uri.getQueryParameter("stop") ?: return
                 val route = uri.getQueryParameter("route") ?: return
-                vm.openAlertBus(stop, route, uri.getQueryParameter("dir") ?: "O", uri.getQueryParameter("st")?.toIntOrNull() ?: 1)
+                vm.openAlertBus(stop, route, uri.getQueryParameter("dir") ?: "O", uri.getQueryParameter("st")?.toIntOrNull() ?: 1,
+                    uri.getQueryParameter("co")?.let { c -> app.busarrivals.data.Company.entries.firstOrNull { it.name == c } })
             }
         }
     }
@@ -268,15 +269,15 @@ class MainActivity : ComponentActivity() {
                             val allStops by vm.stops.collectAsState()
                             // Every id of each favourite stop: the route list names stops by whichever id the route uses.
                             val favStopKeys = remember(favStopsNow, allStops) {
-                                favStopsNow.flatMap { f -> (vm.findStop(f.key)?.ids ?: listOf(f.id)).map { "${f.co.name}:$it" } }.toSet()
+                                favStopsNow.flatMap { f -> vm.findStop(f.key)?.keys ?: listOf(f.key) }.toSet()
                             }
                             val settings by vm.settings.collectAsState()
                             val now by vm.now.collectAsState()
                             Refreshable({ vm.refresh() }) {
                             app.busarrivals.ui.BusContent(
                                 app.busarrivals.ui.BusUi(
-                                    openBus, settings.lang, now, favRoutes.any { it.key == openBus.row.favKey(openBus.stop.key) }, favStopKeys,
-                                    alert = alertNow?.takeIf { it.sameBus(vm.findStop(openBus.stop.key)?.key ?: openBus.stop.key, openBus.row.co, openBus.row.route, openBus.row.dir, openBus.row.serviceType) },
+                                    openBus, settings.lang, now, vm.savedRoutes(openBus.stop, openBus.row, favRoutes).isNotEmpty(), favStopKeys,
+                                    alert = alertNow?.takeIf { (vm.findStop(it.stop.key)?.let { s -> it.copy(stop = s) } ?: it).sameBus(vm.findStop(openBus.stop.key)?.key ?: openBus.stop.key, openBus.row.co, openBus.row.route, openBus.row.dir, openBus.row.serviceType) },
                                 ),
                                 object : app.busarrivals.ui.BusActions {
                                     override fun back() = vm.closeBus()
@@ -325,7 +326,9 @@ class MainActivity : ComponentActivity() {
         val settings by vm.settings.collectAsState()
         val favStops by vm.favStops.collectAsState()
         val favRoutes by vm.favRoutes.collectAsState()
-        val favKeys = remember(favStops) { favStops.map { it.key }.toSet() }
+        val stopList by vm.stops.collectAsState()
+        // Every key of each favourite's stop as now shown: a favourite saved under a KMB id marks the shared stand too.
+        val favKeys = remember(favStops, stopList) { favStops.flatMap { vm.findStop(it.key)?.keys.orEmpty() + it.key }.toSet() }
         val now by vm.now.collectAsState()
         val lang = settings.lang
         val index by vm.indexState.collectAsState()
@@ -423,6 +426,7 @@ class MainActivity : ComponentActivity() {
                         stop = s, lang = lang, arrivals = arrivals, sort = settings.sort, now = now,
                         isFavourite = s != null && s.key in favKeys,
                         favRouteKeys = favRoutes.map { it.key }.toSet(),
+                        isFavRoute = { r -> s != null && vm.savedRoutes(s, r, favRoutes).isNotEmpty() },
                         distance = if (s != null && me != null) Geo.metres(me!!, s) else null,
                         waitingForIndex = s?.co == Company.CTB && index !is IndexState.Ready,
                     ),
@@ -463,7 +467,7 @@ class MainActivity : ComponentActivity() {
                 val favArrivals by vm.favArrivals.collectAsState()
                 Refreshable({ vm.refresh() }) {
                 FavouritesContent(
-                    FavouritesUi(favStops, favRoutes, favArrivals, lang, now),
+                    FavouritesUi(favStops.distinctBy { vm.findStop(it.key)?.key ?: it.key }, favRoutes, favArrivals, lang, now, shown = { vm.findStop(it.key) ?: it.toStop() }),
                     object : FavouritesActions {
                         override fun openStop(s: FavStop) = vm.openStop(s.toStop())
                         override fun openBus(f: FavRoute, r: RouteArrivals) = vm.openBus(f.stop.toStop(), r)

@@ -111,8 +111,9 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
                 async {
                     val ok = try {
                         when (co) {
-                            Company.KMB -> near.firstOrNull { it.co == co }?.let { c.etas.arrivals(it) }
-                            Company.CTB -> near.filter { it.co == co }.firstNotNullOfOrNull { s -> c.stops.ctbRoutesAt(s.id).firstOrNull()?.let { s to it } }
+                            // A stop of this company alone tests just its feed; a shared stand only if there's none.
+                            Company.KMB -> (near.firstOrNull { it.co == co && it.other == null } ?: near.firstOrNull { co in it.cos })?.let { c.etas.arrivals(it) }
+                            Company.CTB -> near.filter { it.co == co }.sortedBy { it.other != null }.firstNotNullOfOrNull { s -> c.stops.ctbRoutesAt(s.id).firstOrNull()?.let { s to it } }
                                 ?.let { (s, r) -> c.etas.arrivals(s, r) }
                         } ?: return@async null
                         true
@@ -207,8 +208,11 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
                 val now = Instant.now()
                 _now.value = now
                 // Joint routes: the other company's buses too. Every row goes in so only the main service gets them.
-                val rows = c.etas.withPartners(d.stop, Arrivals.group(times.await(), now), now)
-                val row = rows.firstOrNull { it.co == d.row.co && it.route == d.row.route && it.dir == d.row.dir && it.serviceType == d.row.serviceType }
+                val etas = times.await()
+                val rows = c.etas.withPartners(d.stop, Arrivals.group(etas, now), now, etas)
+                // At a shared stand the bus may now be in the other company's row (see RouteArrivals.answersFor).
+                // Seen from the company the page was opened for: its route line, direction and note stay put.
+                val row = rows.firstOrNull { it.answersFor(d.row.co, d.row.route, d.row.dir, d.row.serviceType) }?.seenAs(d.row.co, d.row.dir, d.row.serviceType)
                     ?: d.row.copy(times = emptyList(), cos = null, partner = null)
                 val l = line.await()
                 d.copy(row = row, line = l ?: d.line, loading = false, updatedAt = now,
@@ -240,7 +244,15 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         viewModelScope.launch {
             c.stops.stops.collect { list ->
                 if (list.isNotEmpty()) c.settings.migrateStops(c.stops::find)
-                _stop.value?.let { open -> c.stops.find(open.key)?.let { if (it != open) _stop.value = it } }
+                _stop.value?.let { open ->
+                    c.stops.find(open.key)?.let {
+                        if (it != open) {
+                            _stop.value = it
+                            // Now a shared stand (or no longer one): its buses are a different set.
+                            if (it.key != open.key || it.other != open.other) launch { refreshStop() }
+                        }
+                    }
+                }
             }
         }
     }
@@ -438,7 +450,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         val etas = c.etas.arrivals(s)
         val now = Instant.now()
         _now.value = now
-        StopArrivals(c.etas.withPartners(s, Arrivals.group(etas, now), now), now, loading = false, error = null)
+        StopArrivals(c.etas.withPartners(s, Arrivals.group(etas, now), now, etas), now, loading = false, error = null)
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
         // Keep the last good times on screen; just say they couldn't be refreshed.
@@ -473,16 +485,39 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
 
     fun setSort(s: ArrivalSort) = viewModelScope.launch { c.settings.setSort(s) }
 
+    /**
+     * Saved as a favourite under any of its keys: a stop merged from two (StopMerge), or a shared stand (StandMerge)
+     * saved before the two companies' stops were shown as one.
+     */
+    private fun savedAs(s: Stop, saved: List<FavStop>): List<FavStop> {
+        val shown = c.stops.find(s.key) ?: s
+        return saved.filter { f -> f.key == s.key || (c.stops.find(f.key)?.key ?: f.key) == shown.key }
+    }
+
     fun toggleFavStop(s: Stop) = viewModelScope.launch {
-        val added = c.settings.toggleFavStop(FavStop.of(s))
-        val undo = { viewModelScope.launch { c.settings.toggleFavStop(FavStop.of(s)) }; Unit }
+        val mine = savedAs(s, c.settings.favStops.first())
+        val added = mine.isEmpty()
+        val changed = if (added) listOf(FavStop.of(s)) else mine
+        changed.forEach { c.settings.toggleFavStop(it) }
+        val undo = { viewModelScope.launch { changed.forEach { c.settings.toggleFavStop(it) } }; Unit }
         say(if (added) tr("Added ${s.name.of(settings.value.lang)} to favourites", "已收藏 ${s.name.of(settings.value.lang)}") else tr("Removed ${s.name.of(settings.value.lang)} from favourites", "已從收藏移除 ${s.name.of(settings.value.lang)}"), undo)
     }
 
+    /**
+     * The favourite buses saved for row [r] at [s]: its own, or at a shared stand one saved for the other company's
+     * stop and direction before the two were shown as one (see RouteArrivals.answersFor).
+     */
+    fun savedRoutes(s: Stop, r: RouteArrivals, saved: List<FavRoute>): List<FavRoute> {
+        val shown = (c.stops.find(s.key) ?: s).key
+        return saved.filter { f -> (c.stops.find(f.stop.key)?.key ?: f.stop.key) == shown && r.answersFor(f.co, f.route, f.dir, f.serviceType) }
+    }
+
     fun toggleFavRoute(s: Stop, r: RouteArrivals) = viewModelScope.launch {
-        val fav = FavRoute(r.co, r.route, r.dir, r.serviceType, r.dest, FavStop.of(s))
-        val added = c.settings.toggleFavRoute(fav)
-        val undo = { viewModelScope.launch { c.settings.toggleFavRoute(fav) }; Unit }
+        val mine = savedRoutes(s, r, c.settings.favRoutes.first())
+        val added = mine.isEmpty()
+        val changed = if (added) listOf(FavRoute(r.co, r.route, r.dir, r.serviceType, r.dest, FavStop.of(c.stops.resolve(s).standOf(r.co)))) else mine
+        changed.forEach { c.settings.toggleFavRoute(it) }
+        val undo = { viewModelScope.launch { changed.forEach { c.settings.toggleFavRoute(it) } }; Unit }
         say(if (added) tr("Added route ${r.route} to favourites", "已收藏路線 ${r.route}") else tr("Removed route ${r.route} from favourites", "已從收藏移除路線 ${r.route}"), undo)
     }
 
@@ -516,7 +551,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         }
         AlertService.start(
             getApplication(),
-            AlertRequest(c.stops.resolve(d.stop), d.row.co, d.row.route, d.row.dir, d.row.serviceType, d.row.dest, minutes, target.toEpochMilli()),
+            AlertRequest(c.stops.resolve(d.stop).standOf(d.row.co), d.row.co, d.row.route, d.row.dir, d.row.serviceType, d.row.dest, minutes, target.toEpochMilli()),
         )
         say(tr("We'll alert you when the ${AlertService.clock(target)} bus is $minutes min away", "${AlertService.clock(target)} 班次還有 $minutes 分鐘到站時會提醒你"))
     }
@@ -527,11 +562,12 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     }
 
     /** Opens a bus page from an alert notification. */
-    fun openAlertBus(stopKey: String, route: String, dir: String, serviceType: Int) = viewModelScope.launch {
+    fun openAlertBus(stopKey: String, route: String, dir: String, serviceType: Int, co: Company? = null) = viewModelScope.launch {
         c.stops.loadCached()
         val s = c.stops.find(stopKey) ?: return@launch
         if (_bus.value == null) selectTab(Tab.Stop)
-        openBus(s, RouteArrivals(s.co, route, dir, serviceType, Names("", ""), emptyList(), Names("", "")))
+        // A shared stand has both companies' buses: the alert says whose (older alerts didn't, and were the stop's).
+        openBus(s, RouteArrivals(co ?: s.co, route, dir, serviceType, Names("", ""), emptyList(), Names("", "")))
     }
 
     fun messageShown() { _message.value = null }

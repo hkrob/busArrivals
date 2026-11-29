@@ -155,12 +155,12 @@ private fun NearbyRow(s: Stop, metres: Double, favourite: Boolean, lang: Lang, o
     Row(
         Modifier.fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongPress, onLongClickLabel = if (favourite) tr("Remove from favourites", "從收藏移除") else tr("Add to favourites", "加入收藏"))
-            .semantics(mergeDescendants = true) { contentDescription = "${s.name.of(lang)}, ${s.co.name2}, ${Geo.distanceLabel(metres)}" + if (favourite) tr(", favourite", "，已收藏") else "" }
+            .semantics(mergeDescendants = true) { contentDescription = "${s.name.of(lang)}, ${companiesLabel(s)}, ${Geo.distanceLabel(metres)}" + if (favourite) tr(", favourite", "，已收藏") else "" }
             .padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(companyColor(s.co)))
+        StopDot(s)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(s.name.main(lang), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -168,7 +168,7 @@ private fun NearbyRow(s: Stop, metres: Double, favourite: Boolean, lang: Lang, o
             }
             SecondName(s.name, lang, 15.sp, color = pal.text)
             Spacer(Modifier.height(2.dp))
-            Text(s.co.name2, color = pal.subtext, fontSize = 13.sp)
+            Text(companiesLabel(s), color = pal.subtext, fontSize = 13.sp)
         }
         Text(Geo.distanceLabel(metres), color = pal.subtext, fontSize = 15.sp, fontWeight = FontWeight.Light)
     }

@@ -124,12 +124,14 @@ fun filterStops(stops: List<Stop>, query: String, co: Company?, here: LatLon? = 
     val q = squash(query.split(' ').joinToString(" ") { ABBREVIATIONS[it.lowercase()] ?: it })
     if (q.isEmpty() || (q.length < 2 && q.all { it.code < 0x2E80 })) return emptyList()
     return stops.asSequence()
-        .filter { co == null || it.co == co }
+        // A shared stand is both companies' stop.
+        .filter { co == null || co in it.cos }
         .mapNotNull { s ->
-            val en = squash(s.name.en); val tc = squash(s.name.tc)
+            // A shared stand also answers to the other company's name for it.
+            val names = listOfNotNull(s.name, s.other?.name).flatMap { listOf(squash(it.en), squash(it.tc)) }
             when {
-                en.startsWith(q) || tc.startsWith(q) -> s to 0
-                en.contains(q) || tc.contains(q) -> s to 1
+                names.any { it.startsWith(q) } -> s to 0
+                names.any { it.contains(q) } -> s to 1
                 else -> null
             }
         }
@@ -218,19 +220,19 @@ private fun StopResultRow(s: Stop, lang: Lang, here: LatLon?, favourite: Boolean
     Row(
         Modifier.fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongPress, onLongClickLabel = if (favourite) tr("Remove from favourites", "從收藏移除") else tr("Add to favourites", "加入收藏"))
-            .semantics(mergeDescendants = true) { contentDescription = tr("Stop ", "巴士站 ") + "${s.name.of(lang)}, ${s.co.name2}" + (far?.let { ", $it" } ?: "") + if (favourite) tr(", favourite", "，已收藏") else "" }
+            .semantics(mergeDescendants = true) { contentDescription = tr("Stop ", "巴士站 ") + "${s.name.of(lang)}, ${companiesLabel(s)}" + (far?.let { ", $it" } ?: "") + if (favourite) tr(", favourite", "，已收藏") else "" }
             .padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(companyColor(s.co)))
+        StopDot(s)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(s.name.main(lang), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (favourite) Icon(Icons.Filled.Star, null, tint = pal.warning, modifier = Modifier.padding(start = 6.dp).size(16.dp))
             }
             SecondName(s.name, lang, 15.sp, color = pal.text)
-            Text(s.co.name2, color = pal.subtext, fontSize = 13.sp)
+            Text(companiesLabel(s), color = pal.subtext, fontSize = 13.sp)
         }
         far?.let { Text(it, color = pal.subtext, fontSize = 15.sp, fontWeight = FontWeight.Light) }
     }

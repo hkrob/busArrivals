@@ -17,14 +17,18 @@ object Arrivals {
         etas.groupBy { listOf(it.co.name, it.route, it.dir, it.serviceType.toString()) }.map { (_, list) ->
             val sorted = list.sortedBy { it.seq }
             val first = sorted.first()
+            val times = sorted.mapNotNull { it.eta }.filter { it.isAfter(now.minus(GONE)) }.distinct().sorted()
+            fun noted(e: Eta) = e.remark.en.isNotBlank() || e.remark.tc.isNotBlank()
             RouteArrivals(
                 co = first.co,
                 route = first.route,
                 dir = first.dir,
                 serviceType = first.serviceType,
                 dest = sorted.firstOrNull { it.dest.en.isNotBlank() || it.dest.tc.isNotBlank() }?.dest ?: first.dest,
-                times = sorted.mapNotNull { it.eta }.filter { it.isAfter(now.minus(GONE)) }.distinct().sorted(),
-                remark = sorted.firstOrNull { it.remark.en.isNotBlank() || it.remark.tc.isNotBlank() }?.remark ?: Names("", ""),
+                times = times,
+                // With times, a note from a row that has one: Citybus also lists KMB's departures on a joint route, as
+                // rows with no time and "KMB Cycle", which isn't about any bus shown.
+                remark = (if (times.isNotEmpty()) sorted.firstOrNull { it.eta != null && noted(it) } else sorted.firstOrNull { noted(it) })?.remark ?: Names("", ""),
             )
         }
             // KMB repeats the same buses under every service-type variant of a route (route 110 comes back four times with

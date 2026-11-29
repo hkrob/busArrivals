@@ -18,6 +18,11 @@ other company and merge the times. Matching route numbers isn't enough: KMB's 1 
 and the companies can number the directions the opposite way. A stop is paired only with a stop on one direction of the
 other company's route that is close by AND whose neighbours line up in the same order; the stop across the road is on
 the other direction, so it never lines up. Anything going wrong here skips the joint file, never the stop list.
+
+The same file lists shared stops, "stands": [[kmbStopId, ctbStopId], ...], closest first, each stop at most once: a KMB
+stop and a Citybus stop with the same name (Citybus adds the road after a comma: "Aberdeen Street, Caine Road"),
+within STAND_M, where some bus at each is heading the same way. The stop across the road has the same name and is as
+close, but its buses head the other way. The apps show each pair as one stop with both companies' buses.
 """
 import gzip
 import json
@@ -41,6 +46,12 @@ NEAR_M = 200        # a paired stop is at most this far away (most are 3-50 m; a
 LOOKAHEAD = 4       # neighbours must line up within this many stops of each other
 MIN_PAIRED = 0.5    # a direction counts as joint when at least this share of its stops pair up
 MIN_SECOND_DIR = 0.25  # a second partner direction is kept only when it covers this share of the pairs (circular routes)
+
+# Shared stops: a KMB stop and a Citybus stop that are the same stand (Aberdeen Street, 9 m apart). Today about 1,200.
+MIN_STANDS = 500
+STAND_M = 30        # further apart than this they are usually different stands of a big stop (Kwun Tong Station, 46 m)
+SAME_WAY = 45       # degrees: some bus at each stop must be heading within this of a bus at the other
+HEADING_M = 20      # a heading is taken from neighbours at least this far apart
 
 
 def get(url: str, tries: int = 4):
@@ -119,19 +130,27 @@ def pair_route(host_dirs: dict, other_dirs: dict) -> dict:
     return out
 
 
-def build_joint(kmb_stops: list, ctb_stops: list, ctb_route_stops: dict) -> dict:
+def kmb_sequences(rows: list, main_only: bool) -> dict:
+    """KMB's route-stop rows -> {(route, "O"|"I"[, service type]): [stopId in order]}."""
+    seqs: dict = {}
+    for row in rows:
+        if main_only and str(row.get("service_type")) != "1":
+            continue
+        key = (row["route"], row["bound"]) if main_only else (row["route"], row["bound"], str(row.get("service_type")))
+        seqs.setdefault(key, []).append((int(row["seq"]), row["stop"]))
+    return {k: [sid for _, sid in sorted(v)] for k, v in seqs.items()}
+
+
+def build_joint(kmb_stops: list, ctb_stops: list, ctb_route_stops: dict, kmb_rs_rows: list) -> dict:
     """ctb_route_stops: {(route, "O"|"I"): [stopId in order]}."""
     pos = {("KMB", x["id"]): (x["lat"], x["lon"]) for x in kmb_stops}
     pos.update({("CTB", x["id"]): (x["lat"], x["lon"]) for x in ctb_stops})
-    kmb_rs: dict = {}
-    for row in get(f"{KMB}/route-stop")["data"]:
-        if str(row.get("service_type")) == "1":  # the normal service; special departures follow the same road
-            kmb_rs.setdefault((row["route"], row["bound"]), []).append((int(row["seq"]), row["stop"]))
 
     def dirs(co: str, lists: dict, route: str) -> dict:
         return {d: [(sid, pos[(co, sid)]) for sid in ids if (co, sid) in pos] for (r, d), ids in lists.items() if r == route}
 
-    kmb_lists = {k: [sid for _, sid in sorted(v)] for k, v in kmb_rs.items()}
+    # The normal service; special departures follow the same road.
+    kmb_lists = kmb_sequences(kmb_rs_rows, main_only=True)
     routes = {}
     for route in sorted({r for r, _ in kmb_lists} & {r for r, _ in ctb_route_stops}, key=route_key):
         k, c = dirs("KMB", kmb_lists, route), dirs("CTB", ctb_route_stops, route)
@@ -139,6 +158,61 @@ def build_joint(kmb_stops: list, ctb_stops: list, ctb_route_stops: dict) -> dict
         if "KMB" in entry and "CTB" in entry:
             routes[route] = entry
     return routes
+
+
+def bearing(a: tuple, b: tuple) -> float:
+    x = math.radians(b[1] - a[1]) * math.cos(math.radians(a[0]))
+    return math.degrees(math.atan2(x, math.radians(b[0] - a[0]))) % 360
+
+
+def headings(sequences, pos: dict) -> dict:
+    """stopId -> the directions buses leave it in: from the stop before to the stop after, on every route through it."""
+    out: dict = {}
+    for seq in sequences:
+        seq = [sid for sid in seq if sid in pos]
+        for i, sid in enumerate(seq):
+            a, b = pos[seq[i - 1] if i > 0 else sid], pos[seq[i + 1] if i + 1 < len(seq) else sid]
+            if metres(a, b) > HEADING_M:
+                out.setdefault(sid, []).append(bearing(a, b))
+    return out
+
+
+def first_part(name: str) -> str:
+    return name.split(",")[0].strip().upper()
+
+
+def build_stands(kmb_stops: list, ctb_stops: list, kmb_seqs, ctb_seqs) -> list:
+    """[[kmbId, ctbId], ...]: see the module notes. Closest pairs first; each stop is used once."""
+    kpos = {x["id"]: (x["lat"], x["lon"]) for x in kmb_stops}
+    cpos = {x["id"]: (x["lat"], x["lon"]) for x in ctb_stops}
+    kh, ch = headings(kmb_seqs, kpos), headings(ctb_seqs, cpos)
+    cell = 1 / 500  # about 220 m of latitude: a stand's partner is in its own or a neighbouring cell
+    grid: dict = {}
+    for c in ctb_stops:
+        grid.setdefault((round(c["lat"] / cell), round(c["lon"] / cell)), []).append(c)
+
+    def same_way(a: list, b: list) -> bool:
+        return any(min(abs(x - y), 360 - abs(x - y)) <= SAME_WAY for x in a for y in b)
+
+    candidates = []
+    for k in kmb_stops:
+        if k["id"] not in kh:
+            continue
+        gy, gx = round(k["lat"] / cell), round(k["lon"] / cell)
+        for c in (c for dy in (-1, 0, 1) for dx in (-1, 0, 1) for c in grid.get((gy + dy, gx + dx), [])):
+            d = metres(kpos[k["id"]], cpos[c["id"]])
+            if d > STAND_M or c["id"] not in ch:
+                continue
+            named = first_part(k["name"]["tc"]) == first_part(c["name"]["tc"]) or first_part(k["name"]["en"]) == first_part(c["name"]["en"])
+            if named and same_way(kh[k["id"]], ch[c["id"]]):
+                candidates.append((d, k["id"], c["id"]))
+    used_k, used_c, stands = set(), set(), []
+    for d, kid, cid in sorted(candidates):
+        if kid not in used_k and cid not in used_c:
+            used_k.add(kid)
+            used_c.add(cid)
+            stands.append([kid, cid])
+    return stands
 
 
 def route_key(r: str):
@@ -197,14 +271,19 @@ def main(out: str, joint_out: str) -> int:
 
     # The joint-route table is extra: if it fails, the stop list above still goes out and the apps carry on without it.
     try:
-        joint = build_joint(kmb, ctb, ctb_route_stops)
+        kmb_rs_rows = get(f"{KMB}/route-stop")["data"]
+        joint = build_joint(kmb, ctb, ctb_route_stops, kmb_rs_rows)
         if len(joint) < MIN_JOINT:
             raise RuntimeError(f"only {len(joint)} joint routes (expected at least {MIN_JOINT})")
-        jdata = gzip.compress(json.dumps({"version": 1, "builtAt": index["builtAt"], "routes": joint},
+        stands = build_stands(kmb, ctb, kmb_sequences(kmb_rs_rows, main_only=False).values(), ctb_route_stops.values())
+        if len(stands) < MIN_STANDS:
+            print(f"::warning::only {len(stands)} shared stops (expected at least {MIN_STANDS}); left out", file=sys.stderr)
+            stands = []
+        jdata = gzip.compress(json.dumps({"version": 1, "builtAt": index["builtAt"], "routes": joint, "stands": stands},
                                          ensure_ascii=False, separators=(",", ":")).encode(), 9)
         with open(joint_out, "wb") as f:
             f.write(jdata)
-        print(f"joint routes={len(joint)} bytes={len(jdata)}")
+        print(f"joint routes={len(joint)} shared stops={len(stands)} bytes={len(jdata)}")
     except Exception as e:  # noqa: BLE001 - reported, and the stop list is unaffected
         print(f"::warning::joint-route table skipped: {e}", file=sys.stderr)
     return 0
