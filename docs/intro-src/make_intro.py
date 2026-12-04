@@ -1,11 +1,12 @@
 """Draws docs/intro.png, the shareable introduction to Bus Arrivals.
 
-Run from the repo root: python3 docs/intro-src/make_intro.py
+Run from the repo root: python3 docs/intro-src/make_intro.py [output.png]  (default: docs/intro.png)
 Needs Pillow and qrcode (pip install pillow qrcode) and the Noto Sans CJK fonts (fonts-noto-cjk).
 The three screenshots beside this script are 1080x2400 emulator captures of the release build at Star Ferry, TST
 (Hong Kong time, light theme, clean status bar). Retake them when the screens change.
 """
 import os
+import sys
 import qrcode
 from PIL import Image, ImageDraw, ImageFont
 
@@ -93,11 +94,13 @@ def phone(path, w):
 
 def place(fr, x, y):
     global img
-    sh = Image.new("RGBA", (fr.width + 120 * S2, fr.height + 120 * S2), (0, 0, 0, 0))
+    # The margin must be wider than the blur reaches (about 3 x its radius), or the shadow ends in a hard edge.
+    m = 100
+    sh = Image.new("RGBA", (fr.width + 2 * m * S2, fr.height + 2 * m * S2), (0, 0, 0, 0))
     a = fr.split()[3].point(lambda v: 70 if v else 0)
-    sh.paste((20, 30, 70, 255), (60 * S2, 80 * S2), a)
+    sh.paste((20, 30, 70, 255), (m * S2, (m + 20) * S2), a)
     sh = sh.filter(ImageFilter.GaussianBlur(28 * S2))
-    img.paste(sh, ((x - 60) * S2, (y - 60) * S2), sh)
+    img.paste(sh, ((x - m) * S2, (y - m) * S2), sh)
     img.paste(fr, (x * S2, y * S2), fr)
 
 PW, gap = 312, 26
@@ -116,5 +119,6 @@ for p, x, yy, (le, lz) in zip(["home.png", "stop.png", "bus.png"], xs, ys, label
         tw = d.textlength(txt, font=f)
         d.text((cx * S2 - tw / 2, (by + dy) * S2), txt, font=f, fill=col)
 out = img.resize((W, H), Image.LANCZOS)
-out.save(ROOT + "/docs/intro.png", optimize=True)
+# An optional path writes a trial render somewhere else instead of replacing the committed image.
+out.save(sys.argv[1] if len(sys.argv) > 1 else ROOT + "/docs/intro.png", optimize=True)
 print("phones x", xs)
