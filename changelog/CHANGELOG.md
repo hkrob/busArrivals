@@ -4,6 +4,11 @@ Newest first. Each "## version" section is used for that version's GitHub releas
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 The "> " line under each heading is a short summary; What's new shows only that for older releases.
 
+## 2.3.0
+> Find buses going your way
+- On a stop's page, type where you're going ("Central", "中環") in the new "Going to" box to see only the buses from that stop that pass a stop with that name later on. Each one says which stop it reaches and in how many stops.
+- A bus whose route couldn't be loaded is still matched by where it ends, and the page says so.
+
 ## 2.2.0
 > KMB and Citybus stops at the same spot are now one stop
 - About 1,200 stops where KMB and Citybus buses stop at the same place, such as Aberdeen Street on Caine Road, now show as one stop with both companies' buses, instead of two stops a few metres apart. Its dot on the map is half red, half yellow.
