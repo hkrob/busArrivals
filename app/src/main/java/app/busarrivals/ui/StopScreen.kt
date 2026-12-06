@@ -40,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.busarrivals.StopArrivals
 import app.busarrivals.data.ArrivalSort
+import app.busarrivals.data.Destination
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Close
 import app.busarrivals.data.Arrivals
 import app.busarrivals.data.Geo
 import app.busarrivals.data.Lang
@@ -64,10 +67,15 @@ data class StopUi(
     val waitingForIndex: Boolean = false,
     /** Whether a row is a favourite bus here; by default by its key (see MainViewModel.isFavRoute). */
     val isFavRoute: ((RouteArrivals) -> Boolean)? = null,
+    /** The "Going to" filter, and each route's stops as loaded for it (null: couldn't be loaded). */
+    val destQuery: String = "",
+    val destLines: Map<String, List<Stop>?> = emptyMap(),
+    val destLoading: Boolean = false,
 )
 
 interface StopActions {
     fun setSort(s: ArrivalSort)
+    fun setDestQuery(q: String) {}
     fun toggleFavStop()
     fun toggleFavRoute(r: RouteArrivals)
     fun openBus(r: RouteArrivals)
@@ -144,9 +152,32 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
             }
         }
         if (map != null) item(key = "#map") { StopMapCard(map, actions::showOnMap) }
-        val rows = Arrivals.sort(ui.arrivals.rows, ui.sort)
-        if (rows.size > 1) item(key = "#sort") { SortBar(ArrivalSort.entries.map { it.label }, ui.sort.ordinal) { actions.setSort(ArrivalSort.entries[it]) } }
-        if (rows.isEmpty()) {
+        val all = Arrivals.sort(ui.arrivals.rows, ui.sort)
+        if (all.size > 1) item(key = "#sort") { SortBar(ArrivalSort.entries.map { it.label }, ui.sort.ordinal) { actions.setSort(ArrivalSort.entries[it]) } }
+        if (all.size > 1 || ui.destQuery.isNotEmpty()) item(key = "#dest") { DestField(ui.destQuery, actions::setDestQuery) }
+        // The "Going to" filter: the rows it keeps, each with where it reaches the place; null when it's off. A route
+        // whose stops couldn't be loaded (or haven't yet) is matched on its destination alone.
+        val q = Destination.searchKey(ui.destQuery)
+        val kept = if (q.isEmpty()) null else all.mapNotNull { r -> Destination.hit(stop, ui.destLines[Destination.routeOf(r).key], r.dest, q)?.let { r to it } }
+        val rows = kept?.map { it.first } ?: all
+        val hits = kept?.toMap().orEmpty()
+        if (kept != null) {
+            val note = when {
+                ui.destLoading -> tr("Checking where each bus goes…", "正在查看各路線途經的車站…")
+                all.any { Destination.routeOf(it).key in ui.destLines && ui.destLines[Destination.routeOf(it).key] == null } ->
+                    tr("Some routes' stops couldn't be loaded; for those, only the destination was checked.", "部分路線的車站未能載入，這些路線只按終點站篩選。")
+                else -> null
+            }
+            if (note != null) item(key = "#destNote") { Text(note, color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)) }
+            if (kept.isEmpty() && all.isNotEmpty() && !ui.destLoading) item(key = "#destNone") {
+                EmptyState(
+                    tr("No bus from here goes there", "此站沒有巴士前往該處"),
+                    tr("No bus at this stop passes a stop called “${ui.destQuery.trim()}”.", "此站沒有巴士途經名稱包含「${ui.destQuery.trim()}」的車站。"),
+                    tr("Show all buses", "顯示所有巴士"),
+                ) { actions.setDestQuery("") }
+            }
+        }
+        if (all.isEmpty()) {
             item(key = "#empty") {
                 when {
                     ui.arrivals.loading || (ui.arrivals.updatedAt == null && ui.arrivals.error == null) ->
@@ -159,7 +190,8 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
             }
         }
         items(rows, key = { "${it.co}:${it.route}:${it.dir}:${it.serviceType}" }) { r -> Column(Modifier.animateItem()) {
-            ArrivalRow(r, ui.lang, ui.now, favourite = ui.isFavRoute?.invoke(r) ?: (r.favKey(stop.key) in ui.favRouteKeys), onClick = { actions.openBus(r) }, onLongPress = { actions.toggleFavRoute(r) })
+            ArrivalRow(r, ui.lang, ui.now, favourite = ui.isFavRoute?.invoke(r) ?: (r.favKey(stop.key) in ui.favRouteKeys), onClick = { actions.openBus(r) }, onLongPress = { actions.toggleFavRoute(r) },
+                subtitle = hits[r]?.let { Destination.reachesLabel(it, ui.lang) }, speakSubtitle = true)
             HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
         } }
         if (rows.isNotEmpty()) item(key = "#hint") {
@@ -168,9 +200,28 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
     }
 }
 
+/** The stop page's "Going to" box: shows only the buses that pass a stop with that name. */
+@Composable
+private fun DestField(query: String, onChange: (String) -> Unit) {
+    val pal = Pal.current
+    val label = tr("Show only buses going to a place", "只顯示前往某地的巴士")
+    androidx.compose.material3.OutlinedTextField(
+        value = query, onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp).semantics { contentDescription = label },
+        singleLine = true,
+        placeholder = { Text(tr("Going to… e.g. Central", "目的地，例如 中環"), color = pal.subtext, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(androidx.compose.material.icons.Icons.Outlined.Search, null, tint = pal.subtext) },
+        trailingIcon = if (query.isEmpty()) null else ({ IconBtn(androidx.compose.material.icons.Icons.Outlined.Close, tr("Clear", "清除"), { onChange("") }, pal.subtext) }),
+        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp, color = pal.text),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search, autoCorrectEnabled = false),
+        shape = RoundedCornerShape(14.dp),
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = pal.accent, unfocusedBorderColor = pal.key, cursorColor = pal.accent),
+    )
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, onClick: () -> Unit = {}, onLongPress: () -> Unit, subtitle: String? = null) {
+fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, onClick: () -> Unit = {}, onLongPress: () -> Unit, subtitle: String? = null, speakSubtitle: Boolean = false) {
     val pal = Pal.current
     val next = r.next
     val later = r.times.drop(1).take(2).map { Arrivals.minutes(it, now) }
@@ -184,6 +235,7 @@ fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, o
     val spoken = tr("Route ", "路線 ") + r.route + tr(" to ", " 往 ") + r.dest.of(lang) + ", " +
         (next?.let { Arrivals.label(it, now) + whose(0) } ?: tr("no time given", "沒有時間")) +
         (if (later.isNotEmpty()) ", " + tr("then ", "其後 ") + later.mapIndexed { i, m -> "$m" + tr(" min", " 分鐘") + whose(i + 1) }.joinToString(", ") else "") +
+        (if (speakSubtitle && subtitle != null) ", $subtitle" else "") +
         if (favourite) tr(", favourite", "，已收藏") else ""
     Row(
         Modifier.fillMaxWidth()

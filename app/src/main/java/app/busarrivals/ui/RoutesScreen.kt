@@ -57,6 +57,7 @@ import app.busarrivals.RouteView
 import app.busarrivals.RoutesState
 import app.busarrivals.data.Arrivals
 import app.busarrivals.data.Company
+import app.busarrivals.data.Destination
 import app.busarrivals.data.Lang
 import app.busarrivals.data.Geo
 import app.busarrivals.data.LatLon
@@ -121,19 +122,14 @@ const val MAX_STOP_RESULTS = 60
  * first, then nearest to [here] if known. Needs two characters, or one Chinese character, to start.
  */
 fun filterStops(stops: List<Stop>, query: String, co: Company?, here: LatLon? = null): List<Stop> {
-    val q = squash(query.split(' ').joinToString(" ") { ABBREVIATIONS[it.lowercase()] ?: it })
-    if (q.isEmpty() || (q.length < 2 && q.all { it.code < 0x2E80 })) return emptyList()
+    val q = Destination.searchKey(query)
+    if (q.isEmpty()) return emptyList()
     return stops.asSequence()
         // A shared stand is both companies' stop.
         .filter { co == null || co in it.cos }
         .mapNotNull { s ->
             // A shared stand also answers to the other company's name for it.
-            val names = listOfNotNull(s.name, s.other?.name).flatMap { listOf(squash(it.en), squash(it.tc)) }
-            when {
-                names.any { it.startsWith(q) } -> s to 0
-                names.any { it.contains(q) } -> s to 1
-                else -> null
-            }
+            Destination.nameRank(Destination.namesOf(s), q).takeIf { it >= 0 }?.let { s to it }
         }
         .sortedWith(compareBy<Pair<Stop, Int>> { it.second }.thenBy { p -> here?.let { Geo.metres(it, p.first) } ?: 0.0 }.thenBy { it.first.name.en })
         .take(MAX_STOP_RESULTS)
@@ -141,13 +137,6 @@ fun filterStops(stops: List<Stop>, query: String, co: Company?, here: LatLon? = 
         .toList()
 }
 
-/** Short forms people type, as whole words, for what the operators spell out. */
-private val ABBREVIATIONS = mapOf(
-    "rd" to "road", "st" to "street", "stn" to "station", "ave" to "avenue", "hwy" to "highway",
-    "est" to "estate", "ctr" to "centre", "sq" to "square", "bt" to "bus terminus",
-)
-
-private fun squash(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 
 @Composable
 fun RoutesContent(ui: RoutesUi, actions: RoutesActions, header: @Composable () -> Unit) {

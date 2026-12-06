@@ -22,6 +22,7 @@ import app.busarrivals.data.Stop
 import app.busarrivals.data.ThemeMode
 import app.busarrivals.update.UpdateInfo
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -145,6 +146,18 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
 
     private val _stop = MutableStateFlow<Stop?>(null)
     val stop: StateFlow<Stop?> = _stop.asStateFlow()
+
+    /** The stop page's "Going to" filter; cleared when another stop opens. */
+    private val _destQuery = MutableStateFlow("")
+    val destQuery: StateFlow<String> = _destQuery.asStateFlow()
+    /** Each route's stops as shown, by RouteInfo.key; null when they couldn't be loaded. */
+    private val _destLines = MutableStateFlow<Map<String, List<Stop>?>>(emptyMap())
+    val destLines: StateFlow<Map<String, List<Stop>?>> = _destLines.asStateFlow()
+    /** Routes whose stops are still being looked up for the filter. */
+    private val _destPending = MutableStateFlow<Set<String>>(emptySet())
+    val destPending: StateFlow<Set<String>> = _destPending.asStateFlow()
+    private val destFailedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val destGate = kotlinx.coroutines.sync.Semaphore(6)
 
     private val _arrivals = MutableStateFlow(StopArrivals())
     val arrivals: StateFlow<StopArrivals> = _arrivals.asStateFlow()
@@ -409,9 +422,40 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         selectTab(Tab.Home)
     }
 
+    fun setDestQuery(q: String) {
+        _destQuery.value = q.replace('\n', ' ').take(40)
+        loadDestLines()
+    }
+
+    /** Loads the stops of each route at this stop not loaded yet, six at a time; one that failed is retried after a minute. */
+    private fun loadDestLines() {
+        if (app.busarrivals.data.Destination.searchKey(_destQuery.value).isEmpty() || _stop.value == null) return
+        val now = System.currentTimeMillis()
+        val todo = _arrivals.value.rows.map { app.busarrivals.data.Destination.routeOf(it) }.distinctBy { it.key }.filter { r ->
+            val lines = _destLines.value
+            val failed = r.key in lines && lines[r.key] == null && now - (destFailedAt[r.key] ?: 0L) > 60_000
+            (r.key !in lines || failed) && r.key !in _destPending.value
+        }
+        if (todo.isEmpty()) return
+        _destPending.update { it + todo.map { r -> r.key } }
+        todo.forEach { r ->
+            viewModelScope.launch {
+                val line = destGate.withPermit {
+                    try { c.catalog.stopsOf(r).takeIf { it.isNotEmpty() } } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        null // matched on its destination
+                    }
+                }
+                if (line == null) destFailedAt[r.key] = System.currentTimeMillis()
+                _destLines.update { it + (r.key to line) }
+                _destPending.update { it - r.key }
+            }
+        }
+    }
+
     fun openStop(s: Stop) {
         if (_mapPin.value != s.key) _mapPin.value = null
-        if (_stop.value?.key != s.key) _arrivals.value = StopArrivals(loading = true)
+        if (_stop.value?.key != s.key) { _arrivals.value = StopArrivals(loading = true); _destQuery.value = "" }
         _stop.value = s
         viewModelScope.launch { c.settings.setStop(s) }
         selectTab(Tab.Stop)
@@ -461,7 +505,7 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         val s = _stop.value ?: return
         _arrivals.update { it.copy(loading = true) }
         val result = load(s, _arrivals.value)
-        if (_stop.value?.key == s.key) _arrivals.value = result
+        if (_stop.value?.key == s.key) { _arrivals.value = result; loadDestLines() }
     }
 
     private suspend fun refreshFavourites() {

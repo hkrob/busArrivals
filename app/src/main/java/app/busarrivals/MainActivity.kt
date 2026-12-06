@@ -418,6 +418,9 @@ class MainActivity : ComponentActivity() {
             }
             Tab.Stop -> {
                 val stop by vm.stop.collectAsState()
+                val destQuery by vm.destQuery.collectAsState()
+                val destLines by vm.destLines.collectAsState()
+                val destPending by vm.destPending.collectAsState()
                 val me by vm.location.collectAsState()
                 val s = stop
                 Refreshable({ vm.refresh() }) {
@@ -429,9 +432,11 @@ class MainActivity : ComponentActivity() {
                         isFavRoute = { r -> s != null && vm.savedRoutes(s, r, favRoutes).isNotEmpty() },
                         distance = if (s != null && me != null) Geo.metres(me!!, s) else null,
                         waitingForIndex = s?.co == Company.CTB && index !is IndexState.Ready,
+                        destQuery = destQuery, destLines = destLines, destLoading = destPending.isNotEmpty(),
                     ),
                     object : StopActions {
                         override fun setSort(s: ArrivalSort) { vm.setSort(s) }
+                        override fun setDestQuery(q: String) { vm.setDestQuery(q) }
                         override fun toggleFavStop() { stop?.let { vm.toggleFavStop(it) } }
                         override fun toggleFavRoute(r: RouteArrivals) { stop?.let { vm.toggleFavRoute(it, r) } }
                         override fun openBus(r: RouteArrivals) { stop?.let { vm.openBus(it, r) } }
