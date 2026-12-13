@@ -22,6 +22,9 @@ object Geo {
     fun metres(a: LatLon, s: Stop) = metres(a, LatLon(s.lat, s.lon))
 
     /** Is this point plausibly in Hong Kong? A location elsewhere (an emulator in California) is no use for nearby stops. */
+    /** Google Maps with a pin at [lat],[lon]: the app if it's installed, otherwise the website (googleMapsUrl in the web app). */
+    fun googleMapsUrl(lat: Double, lon: Double) = "https://www.google.com/maps/search/?api=1&query=%.6f%%2C%.6f".format(java.util.Locale.ROOT, lat, lon)
+
     fun inHongKong(p: LatLon) = p.lat in 22.1..22.6 && p.lon in 113.8..114.5
 
     fun nearest(stops: List<Stop>, from: LatLon, n: Int): List<Pair<Stop, Double>> {

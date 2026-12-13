@@ -82,6 +82,8 @@ interface StopActions {
     fun goHome()
     /** Opens the full map on the Home tab, centred on this stop. */
     fun showOnMap() {}
+    /** Opens this stop in Google Maps. */
+    fun openInGoogleMaps() {}
 }
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
@@ -91,7 +93,7 @@ fun updatedLabel(t: Instant): String = tr("Updated ", "更新於 ") + clock.form
 
 /** The small map of a stop, with a tap target over it that opens the full map. */
 @Composable
-fun StopMapCard(map: @Composable (Modifier) -> Unit, onOpen: () -> Unit) {
+fun StopMapCard(map: @Composable (Modifier) -> Unit, onGoogle: (() -> Unit)? = null, onOpen: () -> Unit) {
     val pal = Pal.current
     Box(
         Modifier.padding(horizontal = 24.dp, vertical = 8.dp).fillMaxWidth().height(170.dp)
@@ -104,10 +106,19 @@ fun StopMapCard(map: @Composable (Modifier) -> Unit, onOpen: () -> Unit) {
                 .clickable(onClickLabel = tr("Open the full map", "打開完整地圖")) { onOpen() }
                 .semantics { contentDescription = tr("Map showing where this stop is", "顯示巴士站位置的地圖") },
         )
-        Text(
-            tr("Open map", "打開地圖"), color = pal.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(50)).background(pal.accent).padding(horizontal = 10.dp, vertical = 4.dp),
-        )
+        Row(Modifier.align(Alignment.BottomEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Its own button over the map: the stop in Google Maps (the app, or the website).
+            if (onGoogle != null) Text(
+                tr("Google Maps", "Google 地圖"), color = pal.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(pal.bg)
+                    .clickable(onClickLabel = tr("Open this stop in Google Maps", "在 Google 地圖打開此站")) { onGoogle() }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+            Text(
+                tr("Open map", "打開地圖"), color = pal.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(pal.accent).padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 
@@ -151,7 +162,7 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
                 }
             }
         }
-        if (map != null) item(key = "#map") { StopMapCard(map, actions::showOnMap) }
+        if (map != null) item(key = "#map") { StopMapCard(map, actions::openInGoogleMaps, actions::showOnMap) }
         val all = Arrivals.sort(ui.arrivals.rows, ui.sort)
         if (all.size > 1) item(key = "#sort") { SortBar(ArrivalSort.entries.map { it.label }, ui.sort.ordinal) { actions.setSort(ArrivalSort.entries[it]) } }
         if (all.size > 1 || ui.destQuery.isNotEmpty()) item(key = "#dest") { DestField(ui.destQuery, actions::setDestQuery) }

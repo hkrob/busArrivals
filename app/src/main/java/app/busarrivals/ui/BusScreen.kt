@@ -89,6 +89,9 @@ interface BusActions {
     fun showOnMap() {}
     /** Opens the full map on the Home tab at a stop on the route. */
     fun showStopOnMap(s: RouteStop) {}
+    /** Opens your stop, or a stop on the route, in Google Maps. */
+    fun openInGoogleMaps() {}
+    fun openStopInGoogleMaps(s: RouteStop) {}
 }
 
 private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
@@ -175,7 +178,7 @@ fun BusContent(
                 }
             }
         }
-        if (map != null) item(key = "#map") { StopMapCard(map, actions::showOnMap) }
+        if (map != null) item(key = "#map") { StopMapCard(map, actions::openInGoogleMaps, actions::showOnMap) }
         item(key = "#routeHeader") {
             Header(tr("Route", "路線"))
             val summary = when {
@@ -222,7 +225,7 @@ fun BusContent(
                         else if (stateOf(line, i) == StopState.Passed) pal.subtext.copy(alpha = 0.3f) else pal.accent
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                         Box(Modifier.padding(start = 40.dp).width(4.dp).fillMaxHeight().background(after))
-                        Box(Modifier.weight(1f)) { StopMapCard(stopMapHere) { actions.showStopOnMap(s) } }
+                        Box(Modifier.weight(1f)) { StopMapCard(stopMapHere, { actions.openStopInGoogleMaps(s) }) { actions.showStopOnMap(s) } }
                     }
                 }
             }

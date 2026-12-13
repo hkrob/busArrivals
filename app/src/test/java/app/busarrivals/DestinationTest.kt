@@ -60,3 +60,10 @@ class DestinationTest {
         assertEquals("centralroad", Destination.searchKey(" Central  Rd "))
     }
 }
+
+class GoogleMapsLinkTest {
+    /** The same link as the web app's. */
+    @Test fun putsAPinAtTheStop() {
+        assertEquals("https://www.google.com/maps/search/?api=1&query=22.283040%2C114.151680", app.busarrivals.data.Geo.googleMapsUrl(22.28304, 114.15168))
+    }
+}

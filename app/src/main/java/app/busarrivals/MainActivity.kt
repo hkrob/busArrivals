@@ -291,6 +291,10 @@ class MainActivity : ComponentActivity() {
                                         vm.closeBus()
                                         vm.showOnMap(s)
                                     }
+                                    override fun openInGoogleMaps() { openGoogleMaps(vm.findStop(openBus.stop.key) ?: openBus.stop) }
+                                    override fun openStopInGoogleMaps(s: app.busarrivals.data.RouteStop) {
+                                        vm.findStop("${openBus.row.co.name}:${s.id}")?.let { openGoogleMaps(it) }
+                                    }
                                     override fun showStopOnMap(s: app.busarrivals.data.RouteStop) {
                                         val st = vm.findStop("${openBus.row.co.name}:${s.id}") ?: return
                                         vm.closeBus()
@@ -442,6 +446,7 @@ class MainActivity : ComponentActivity() {
                         override fun openBus(r: RouteArrivals) { stop?.let { vm.openBus(it, r) } }
                         override fun goHome() = vm.selectTab(Tab.Home)
                         override fun showOnMap() { stop?.let { vm.showOnMap(it) } }
+                        override fun openInGoogleMaps() { stop?.let { openGoogleMaps(it) } }
                     },
                     header,
                     map = s?.let { st -> { mod -> app.busarrivals.ui.StopMap(st, me, dark, lang, pal.accent, mod) } },
@@ -525,5 +530,10 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    /** The stop in Google Maps: its app if installed (it opens google.com/maps links), otherwise the browser. */
+    private fun openGoogleMaps(s: Stop) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(app.busarrivals.data.Geo.googleMapsUrl(s.lat, s.lon)))) }
     }
 }
