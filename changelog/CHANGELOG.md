@@ -4,6 +4,11 @@ Newest first. Each "## version" section is used for that version's GitHub releas
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 The "> " line under each heading is a short summary; What's new shows only that for older releases.
 
+## 2.4.1
+> Smoother automatic updates
+- From Android 12 most updates now install in the background with no tap at all, and a notification tells you which version you're now on.
+- A downloaded update is checked against Bus Arrivals' own signing key before it's installed.
+
 ## 2.4.0
 > Open a stop in Google Maps
 - A stop's map has a new "Google Maps" button beside "Open map": it shows the stop in the Google Maps app if you have it, or on the Google Maps website, ready for directions or Street View. "Open map" still opens the app's own map. Stops on a bus's route have it too.
