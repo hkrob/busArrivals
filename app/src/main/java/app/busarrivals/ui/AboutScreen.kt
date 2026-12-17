@@ -113,7 +113,7 @@ fun AboutContent(ui: AboutUi, actions: AboutActions, header: @Composable () -> U
             UpdateRow(ui.version, ui.update, actions)
             ToggleRow(
                 tr("Update automatically", "自動更新"),
-                tr("Check every few hours and download new versions. Android still asks you to confirm the install.", "每隔幾小時檢查並下載新版本。安裝前 Android 仍會請你確認。"),
+                tr("Check every few hours and install new versions in the background. Android may ask you to confirm the first one.", "每隔幾小時檢查並在背景安裝新版本。第一次更新時 Android 可能會請你確認。"),
                 ui.settings.autoUpdate, actions::setAutoUpdate,
             )
         }

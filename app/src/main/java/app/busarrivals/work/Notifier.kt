@@ -50,6 +50,24 @@ object Notifier {
         runCatching { NotificationManagerCompat.from(context).notify(UPDATE_ID, n) }
     }
 
+    /** After an update installed in the background: nothing else tells the user the app changed. */
+    @android.annotation.SuppressLint("MissingPermission")
+    fun updated(context: Context, version: String) {
+        if (!canPost(context)) return
+        val open = PendingIntent.getActivity(
+            context, UPDATE_ID + 2, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(context, UPDATES)
+            .setSmallIcon(R.drawable.ic_stat_bus)
+            .setContentTitle(tr("Bus Arrivals updated to $version", "巴士到站已更新至 $version"))
+            .setContentText(tr("Installed in the background.", "已在背景安裝。"))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(UPDATE_ID, n) }
+    }
+
     /** The system's own install dialog, reached from a notification when we aren't on screen to show it. */
     @android.annotation.SuppressLint("MissingPermission")
     fun confirmInstall(context: Context, confirm: Intent, version: String?) {
