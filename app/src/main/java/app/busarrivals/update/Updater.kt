@@ -69,6 +69,12 @@ class Updater(private val context: Context, private val settings: SettingsStore)
         }
     @Volatile private var pendingConfirm: Intent? = null
 
+    /**
+     * Installing replaces the running process, so it would close the app under someone reading it, or silently end a
+     * bus alert they're relying on. Background updates wait while this is true; tapping Update doesn't.
+     */
+    fun inUse(): Boolean = visible || app.busarrivals.alert.AlertService.active.value != null
+
     val currentVersion: String = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "0"
 
     private fun canInstall() = Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
@@ -123,12 +129,13 @@ class Updater(private val context: Context, private val settings: SettingsStore)
     }
 
     /** Starts the update (or joins the one already running) and waits for it. Cancelling the caller only stops the wait. */
-    suspend fun downloadAndInstall(info: UpdateInfo) {
-        val j = synchronized(this) { job?.takeIf { it.isActive } ?: scope.launch { install(info) }.also { job = it } }
+    suspend fun downloadAndInstall(info: UpdateInfo, background: Boolean = false) {
+        if (background && inUse()) return
+        val j = synchronized(this) { job?.takeIf { it.isActive } ?: scope.launch { install(info, background) }.also { job = it } }
         j.join()
     }
 
-    private suspend fun install(info: UpdateInfo) {
+    private suspend fun install(info: UpdateInfo, background: Boolean) {
         if (!canInstall()) {
             _state.value = UpdateState.NeedsPermission(info)
             return
@@ -140,6 +147,11 @@ class Updater(private val context: Context, private val settings: SettingsStore)
             val sha = withContext(app.busarrivals.data.source.NetworkDispatcher) { fetch(info, file) }
             if (info.sha256 != null && info.sha256 != sha) throw IOException(tr("Download failed its checksum", "下載檔案的校驗碼不符"))
             verifyArchive(file)
+            // The app may have been opened, or an alert set, while this was downloading: offer it instead.
+            if (background && inUse()) {
+                _state.value = UpdateState.Available(info)
+                return
+            }
             _state.value = UpdateState.Installing(info)
             // Installed while nobody was looking: say so afterwards, from the new version (see UpdatedReceiver).
             UpdatedReceiver.markBackground(context, if (visible) null else info.version)

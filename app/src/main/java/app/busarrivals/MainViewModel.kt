@@ -314,10 +314,9 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         }
     }
 
+    /** Only looks: installing here would close the app moments after it was opened. UpdateWorker installs once it's idle. */
     private suspend fun autoCheck() {
-        val info = c.updater.check() ?: return
-        val canInstall = android.os.Build.VERSION.SDK_INT < 26 || getApplication<Application>().packageManager.canRequestPackageInstalls()
-        if (settings.value.autoUpdate && canInstall) c.updater.downloadAndInstall(info)
+        c.updater.check()
     }
 
     fun selectTab(t: Tab) {

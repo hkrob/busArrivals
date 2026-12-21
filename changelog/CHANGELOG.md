@@ -4,6 +4,10 @@ Newest first. Each "## version" section is used for that version's GitHub releas
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 The "> " line under each heading is a short summary; What's new shows only that for older releases.
 
+## 2.4.2
+> Updates no longer interrupt you
+- Fixed: an automatic update could close the app while you were using it, or stop a bus alert you had set. Updates now wait until the app is closed and no alert is running.
+
 ## 2.4.1
 > Smoother automatic updates
 - From Android 12 most updates now install in the background with no tap at all, and a notification tells you which version you're now on.
