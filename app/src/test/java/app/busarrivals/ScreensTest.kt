@@ -158,6 +158,37 @@ class ScreensTest {
         shot("stop-loading")
     }
 
+    @Test fun stopTabThatCouldNotLoadOffersTryAgain() {
+        val log = mutableListOf<String>()
+        rule.setContent {
+            BusTheme(ThemeMode.Light, false) {
+                Box(Modifier.fillMaxSize().background(Pal.current.bg)) {
+                    StopContent(
+                        StopUi(starFerry, Lang.En, StopArrivals(error = "x"), ArrivalSort.Next, now, false, emptySet(), null),
+                        object : StopActions by noStop { override fun retry() { log += "retry" } },
+                        { Header(Tab.Stop, "Couldn't load the times") },
+                    )
+                }
+            }
+        }
+        rule.onNodeWithText("Try again").performClick()
+        assertEquals(listOf("retry"), log)
+        shot("stop-error")
+    }
+
+    @Test fun stopTabDoesNotCallABusThatHasGoneDue() {
+        rule.setContent {
+            BusTheme(ThemeMode.Light, false) {
+                StopContent(
+                    StopUi(starFerry, Lang.En, StopArrivals(rows, now, error = "x"), ArrivalSort.Next, now.plusSeconds(3 * 3600), false, emptySet(), null),
+                    noStop, { Header(Tab.Stop, "") },
+                )
+            }
+        }
+        rule.onNodeWithText("Due").assertDoesNotExist()
+        rule.onNodeWithText("→ Lai Chi Kok").assertExists()
+    }
+
     @Test fun stopTabDark() {
         rule.setContent {
             BusTheme(ThemeMode.Amoled, false) {

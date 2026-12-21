@@ -13,6 +13,25 @@ object Arrivals {
     /** A time this far in the past is a bus that has gone, not a late one. */
     private val GONE = Duration.ofMinutes(1)
 
+    fun gone(t: Instant, now: Instant): Boolean = !t.isAfter(now.minus(GONE))
+
+    /**
+     * [r] without the buses that have gone since it was fetched. Unrefreshed times would otherwise stay on screen as
+     * "Due" for as long as the network is away. With none left, the note goes too: it was about those buses.
+     */
+    fun current(r: RouteArrivals, now: Instant): RouteArrivals {
+        if (r.times.none { gone(it, now) }) return r
+        val here = r.times.indices.filter { !gone(r.times[it], now) }
+        val none = Names("", "")
+        return r.copy(
+            times = here.map { r.times[it] },
+            // Each time's company sits at the same place in its own list.
+            cos = r.cos?.let { cos -> here.map { cos[it] } },
+            remark = if (here.isEmpty()) none else r.remark,
+            partner = if (here.isEmpty()) r.partner?.copy(remark = none) else r.partner,
+        )
+    }
+
     fun group(etas: List<Eta>, now: Instant): List<RouteArrivals> =
         etas.groupBy { listOf(it.co.name, it.route, it.dir, it.serviceType.toString()) }.map { (_, list) ->
             val sorted = list.sortedBy { it.seq }

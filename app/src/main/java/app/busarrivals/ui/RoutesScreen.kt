@@ -140,15 +140,17 @@ fun filterStops(stops: List<Stop>, query: String, co: Company?, here: LatLon? = 
 
 @Composable
 fun RoutesContent(ui: RoutesUi, actions: RoutesActions, header: @Composable () -> Unit) {
-    if (ui.open != null) RouteStops(ui, ui.open, actions) else RouteSearch(ui, actions, header)
+    // Kept while a route is open, so closing it returns to the same place in the list; another search starts at the top.
+    val list = androidx.compose.runtime.key(ui.query, ui.co) { androidx.compose.foundation.lazy.rememberLazyListState() }
+    if (ui.open != null) androidx.compose.runtime.key(ui.open.info.key) { RouteStops(ui, ui.open, actions) } else RouteSearch(ui, actions, header, list)
 }
 
 @Composable
-private fun RouteSearch(ui: RoutesUi, actions: RoutesActions, header: @Composable () -> Unit) {
+private fun RouteSearch(ui: RoutesUi, actions: RoutesActions, header: @Composable () -> Unit, list: androidx.compose.foundation.lazy.LazyListState) {
     val pal = Pal.current
     val results = remember(ui.state.all, ui.query, ui.co) { filterRoutes(ui.state.all, ui.query, ui.co) }
     val stops = remember(ui.stops, ui.query, ui.co, ui.here) { filterStops(ui.stops, ui.query, ui.co, ui.here) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "#header") { header() }
         item(key = "#search") {
             OutlinedTextField(

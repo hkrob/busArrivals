@@ -159,7 +159,7 @@ fun ToggleRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) 
 fun RouteBadge(route: String, co: Company, modifier: Modifier = Modifier) {
     val c = companyColor(co)
     Box(
-        modifier.widthIn(min = 64.dp).clip(RoundedCornerShape(10.dp)).background(c.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 6.dp),
+        modifier.widthIn(min = 72.dp).clip(RoundedCornerShape(10.dp)).background(c.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(route, color = Pal.current.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
@@ -187,7 +187,11 @@ fun companiesLabel(s: app.busarrivals.data.Stop): String = s.cos.joinToString(" 
 fun CompanyTag(co: Company) {
     val c = companyColor(co)
     Text(
-        co.short, color = if (co == Company.CTB && !Pal.current.isDark) Color(0xFF8A6A00) else c,
+        // Text needs more contrast than the badge colour gives: darker on light, lighter on dark.
+        co.short, color = when {
+            co == Company.CTB -> if (Pal.current.isDark) c else Color(0xFF8A6A00)
+            else -> if (Pal.current.isDark) Color(0xFFFF7B80) else Color(0xFFC4161D)
+        },
         fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
         modifier = Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 2.dp),
     )

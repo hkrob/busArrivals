@@ -57,7 +57,7 @@ interface FavouritesActions {
 
 /** The live row for a favourite bus, or an empty one (no times yet) so it still shows. */
 fun FavouritesUi.rowFor(f: FavRoute): RouteArrivals =
-    arrivals[f.stop.key]?.rows?.firstOrNull { it.answersFor(f.co, f.route, f.dir, f.serviceType) }?.seenAs(f.co, f.dir, f.serviceType)
+    arrivals[f.stop.key]?.rows?.firstOrNull { it.answersFor(f.co, f.route, f.dir, f.serviceType) }?.let { Arrivals.current(it, now) }?.seenAs(f.co, f.dir, f.serviceType)
         ?: RouteArrivals(f.co, f.route, f.dir, f.serviceType, f.dest, emptyList(), Names("", ""))
 
 @Composable
@@ -85,6 +85,8 @@ fun FavouritesContent(ui: FavouritesUi, actions: FavouritesActions, header: @Com
                     onClick = { actions.openBus(f, r) },
                     onLongPress = { actions.removeRoute(f) },
                     subtitle = tr("at ", "於 ") + f.stop.name.of(ui.lang),
+                    // Its stop hasn't answered even once: a placeholder, not "no time".
+                    loading = ui.arrivals[f.stop.key].let { it == null || (it.loading && it.updatedAt == null) },
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = pal.key)
             } }
@@ -106,7 +108,7 @@ fun FavouritesContent(ui: FavouritesUi, actions: FavouritesActions, header: @Com
 @Composable
 private fun FavStopRow(s: Stop, arrivals: StopArrivals?, lang: Lang, now: Instant, onClick: () -> Unit, onLongPress: () -> Unit) {
     val pal = Pal.current
-    val soonest = Arrivals.sort(arrivals?.rows.orEmpty(), ArrivalSort.Next).filter { it.next != null }.take(3)
+    val soonest = Arrivals.sort(arrivals?.rows.orEmpty().map { Arrivals.current(it, now) }, ArrivalSort.Next).filter { it.next != null }.take(3)
     Column(
         Modifier.fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongPress, onLongClickLabel = tr("Remove from favourites", "從收藏移除"))

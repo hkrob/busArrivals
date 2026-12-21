@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,6 +76,8 @@ data class StopUi(
 
 interface StopActions {
     fun setSort(s: ArrivalSort)
+    /** "Try again", when the times couldn't be loaded. */
+    fun retry() {}
     fun setDestQuery(q: String) {}
     fun toggleFavStop()
     fun toggleFavRoute(r: RouteArrivals)
@@ -89,14 +92,14 @@ interface StopActions {
 private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
 
 /** "Updated 14:41:05" in the phone's own time zone. */
-fun updatedLabel(t: Instant): String = tr("Updated ", "更新於 ") + clock.format(t.atZone(ZoneId.systemDefault()))
+fun updatedLabel(t: Instant, zone: ZoneId = ZoneId.systemDefault()): String = tr("Updated ", "更新於 ") + clock.format(t.atZone(zone))
 
 /** The small map of a stop, with a tap target over it that opens the full map. */
 @Composable
 fun StopMapCard(map: @Composable (Modifier) -> Unit, onGoogle: (() -> Unit)? = null, onOpen: () -> Unit) {
     val pal = Pal.current
     Box(
-        Modifier.padding(horizontal = 24.dp, vertical = 8.dp).fillMaxWidth().height(170.dp)
+        Modifier.padding(horizontal = 24.dp, vertical = 8.dp).fillMaxWidth().height(132.dp)
             .clip(RoundedCornerShape(18.dp)).background(pal.key),
     ) {
         map(Modifier.fillMaxSize())
@@ -106,17 +109,21 @@ fun StopMapCard(map: @Composable (Modifier) -> Unit, onGoogle: (() -> Unit)? = n
                 .clickable(onClickLabel = tr("Open the full map", "打開完整地圖")) { onOpen() }
                 .semantics { contentDescription = tr("Map showing where this stop is", "顯示巴士站位置的地圖") },
         )
-        Row(Modifier.align(Alignment.BottomEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             // Its own button over the map: the stop in Google Maps (the app, or the website).
-            if (onGoogle != null) Text(
-                tr("Google Maps", "Google 地圖"), color = pal.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(pal.bg)
-                    .clickable(onClickLabel = tr("Open this stop in Google Maps", "在 Google 地圖打開此站")) { onGoogle() }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
+            // The target is finger-sized, larger than the pill: a near miss would open the other map.
+            if (onGoogle != null) Box(
+                Modifier.clickable(onClickLabel = tr("Open this stop in Google Maps", "在 Google 地圖打開此站")) { onGoogle() }
+                    .padding(start = 12.dp, end = 4.dp, top = 14.dp, bottom = 10.dp),
+            ) {
+                Text(
+                    tr("Google Maps", "Google 地圖"), color = pal.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(pal.bg).padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
             Text(
                 tr("Open map", "打開地圖"), color = pal.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(pal.accent).padding(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.padding(top = 14.dp, bottom = 10.dp).clip(RoundedCornerShape(50)).background(pal.accent).padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
     }
@@ -135,10 +142,10 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
             return@LazyColumn
         }
         item(key = "#stop") {
-            Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 4.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f).padding(top = 4.dp)) {
-                        Text(stop.name.main(ui.lang), color = pal.text, fontSize = 28.sp, fontWeight = FontWeight.Light, lineHeight = 34.sp)
+                        Text(stop.name.main(ui.lang), color = pal.text, fontSize = 28.sp, fontWeight = FontWeight.Light, lineHeight = 34.sp, modifier = Modifier.semantics { heading() })
                         SecondName(stop.name, ui.lang, 20.sp, color = pal.text, maxLines = 2)
                     }
                     IconBtn(
@@ -151,19 +158,13 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     stop.cos.forEach { CompanyTag(it) }
-                    val bits = listOfNotNull(
-                        ui.distance?.let { tr("", "距離 ") + Geo.distanceLabel(it) + tr(" away", "") },
-                        ui.arrivals.updatedAt?.let { updatedLabel(it) },
-                    )
-                    Text(bits.joinToString(" · "), color = pal.subtext, fontSize = 14.sp)
-                }
-                ui.arrivals.error?.let {
-                    Text(it, color = pal.negative, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    // When the times are from is in the bar at the top.
+                    ui.distance?.let { Text(tr("", "距離 ") + Geo.distanceLabel(it) + tr(" away", ""), color = pal.subtext, fontSize = 14.sp) }
                 }
             }
         }
         if (map != null) item(key = "#map") { StopMapCard(map, actions::openInGoogleMaps, actions::showOnMap) }
-        val all = Arrivals.sort(ui.arrivals.rows, ui.sort)
+        val all = Arrivals.sort(ui.arrivals.rows.map { Arrivals.current(it, ui.now) }, ui.sort)
         if (all.size > 1) item(key = "#sort") { SortBar(ArrivalSort.entries.map { it.label }, ui.sort.ordinal) { actions.setSort(ArrivalSort.entries[it]) } }
         if (all.size > 1 || ui.destQuery.isNotEmpty()) item(key = "#dest") { DestField(ui.destQuery, actions::setDestQuery) }
         // The "Going to" filter: the rows it keeps, each with where it reaches the place; null when it's off. A route
@@ -193,9 +194,11 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
                 when {
                     ui.arrivals.loading || (ui.arrivals.updatedAt == null && ui.arrivals.error == null) ->
                         SkeletonRows(4)
+                    ui.arrivals.error != null ->
+                        EmptyState(tr("Couldn't load the times", "無法載入到站時間"), tr("Check your connection, then try again.", "請檢查網絡連線，然後再試一次。"), tr("Try again", "再試一次"), actions::retry)
                     ui.waitingForIndex ->
                         EmptyState(tr("Still loading Citybus stops", "仍在載入城巴巴士站"), tr("Citybus routes for this stop will show once the stop list has finished loading.", "巴士站列表載入完成後，會顯示此站的城巴路線。"))
-                    ui.arrivals.updatedAt != null ->
+                    else ->
                         EmptyState(tr("No buses due", "暫時沒有班次"), tr("No route at this stop has an arrival time right now. Late at night, services may have finished.", "此站暫時沒有路線提供到站時間。深夜時段，服務可能已經結束。"))
                 }
             }
@@ -232,7 +235,7 @@ private fun DestField(query: String, onChange: (String) -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, onClick: () -> Unit = {}, onLongPress: () -> Unit, subtitle: String? = null, speakSubtitle: Boolean = false) {
+fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, onClick: () -> Unit = {}, onLongPress: () -> Unit, subtitle: String? = null, speakSubtitle: Boolean = false, loading: Boolean = false) {
     val pal = Pal.current
     val next = r.next
     val later = r.times.drop(1).take(2).map { Arrivals.minutes(it, now) }
@@ -244,7 +247,7 @@ fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, o
     }
     fun whose(i: Int) = if (joint) " (" + r.coAt(i).name2 + ")" else ""
     val spoken = tr("Route ", "路線 ") + r.route + tr(" to ", " 往 ") + r.dest.of(lang) + ", " +
-        (next?.let { Arrivals.label(it, now) + whose(0) } ?: tr("no time given", "沒有時間")) +
+        (next?.let { Arrivals.label(it, now) + whose(0) } ?: if (loading) tr("loading", "載入中") else tr("no time given", "沒有時間")) +
         (if (later.isNotEmpty()) ", " + tr("then ", "其後 ") + later.mapIndexed { i, m -> "$m" + tr(" min", " 分鐘") + whose(i + 1) }.joinToString(", ") else "") +
         (if (speakSubtitle && subtitle != null) ", $subtitle" else "") +
         if (favourite) tr(", favourite", "，已收藏") else ""
@@ -293,8 +296,8 @@ fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, o
             label = "minutes",
         ) { m ->
             when (m) {
-                null -> Text("—", color = pal.subtext, fontSize = 24.sp, fontWeight = FontWeight.Light)
-                0L -> Text(tr("Due", "即將到站"), color = pal.positive, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                null -> if (loading) SkeletonBar(40.dp, 24.dp) else Text("—", color = pal.subtext, fontSize = 24.sp, fontWeight = FontWeight.Light)
+                0L -> Text(tr("Due", "即將到站"), color = pal.positive, fontSize = if (app.busarrivals.Tr.zh) 17.sp else 24.sp /* 即將到站 is four full-width characters */, fontWeight = FontWeight.Bold)
                 else -> Row(verticalAlignment = Alignment.Bottom) {
                     Text("$m", color = pal.text, fontSize = 32.sp, fontWeight = FontWeight.Light)
                     Text(tr(" min", " 分鐘"), color = pal.subtext, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))

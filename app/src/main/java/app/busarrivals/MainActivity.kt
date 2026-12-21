@@ -75,7 +75,6 @@ import app.busarrivals.ui.TopBar
 import app.busarrivals.ui.theme.BusTheme
 import app.busarrivals.ui.theme.Pal
 import app.busarrivals.ui.theme.resolveDark
-import app.busarrivals.ui.updatedLabel
 import app.busarrivals.update.UpdateInfo
 import app.busarrivals.update.UpdateState
 import kotlinx.coroutines.flow.first
@@ -242,6 +241,7 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.foundation.layout.Row(Modifier.fillMaxHeight().widthIn(max = if (landscape) 1100.dp else 640.dp).fillMaxWidth().statusBarsPadding().navigationBarsPadding()) {
                     if (landscape) app.busarrivals.ui.SideNav(tab, vm::selectTab)
                     Column(Modifier.weight(1f).fillMaxHeight()) {
+                    val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                     val lastBus = remember { androidx.compose.runtime.mutableStateOf(bus) }
                     if (bus != null) lastBus.value = bus
                     Box(Modifier.weight(1f)) {
@@ -310,7 +310,12 @@ class MainActivity : ComponentActivity() {
                             )
                             }
                         } else {
-                            Screens(Tab.valueOf(screen.takeIf { it != "bus" } ?: tab.name), dark, askLocation = { recentreAfterGrant[0] = true; askLocation() })
+                            // Coming back from a bus or another tab, a list is where it was left; another stop starts at its top.
+                            saved.SaveableStateProvider(screen) {
+                                androidx.compose.runtime.key(if (screen == Tab.Stop.name) vm.stop.collectAsState().value?.key else null) {
+                                    Screens(Tab.valueOf(screen.takeIf { it != "bus" } ?: tab.name), dark, askLocation = { recentreAfterGrant[0] = true; askLocation() })
+                                }
+                            }
                         }
                     }
                     androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -345,6 +350,8 @@ class MainActivity : ComponentActivity() {
         val arrivals by vm.arrivals.collectAsState()
         val update by vm.updateState.collectAsState()
         val pal = Pal.current
+        val openStop by vm.stop.collectAsState()
+        val favTimes by vm.favArrivals.collectAsState()
 
         val (status, color) = when (tab) {
             Tab.Home -> when {
@@ -362,10 +369,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
             Tab.Stop -> when {
-                arrivals.error != null -> tr("Offline · showing last times", "離線 · 顯示最後取得的時間") to pal.negative
-                arrivals.updatedAt != null -> tr("Live · ", "實時 · ") + updatedLabel(arrivals.updatedAt!!).lowercase() to pal.positive
-                vm.stop.collectAsState().value == null -> tr("Choose a stop to see its buses", "選擇巴士站以查看班次") to pal.accent
-                else -> tr("Loading…", "載入中…") to pal.warning
+                openStop == null -> tr("Choose a stop to see its buses", "選擇巴士站以查看班次") to pal.accent
+                else -> app.busarrivals.ui.stopStatus(arrivals.error, arrivals.updatedAt, online, now).let { (text, level) ->
+                    text to when (level) { LiveLevel.Live -> pal.positive; LiveLevel.Down -> pal.negative; else -> pal.warning }
+                }
             }
             Tab.Routes -> {
                 val rs by vm.routes.collectAsState()
@@ -375,7 +382,7 @@ class MainActivity : ComponentActivity() {
                     else -> NumberFormat.getIntegerInstance().format(rs.all.map { it.co to it.route }.distinct().size) + tr(" routes · KMB + Citybus", " 條路線 · 九巴 + 城巴") to pal.positive
                 }
             }
-            Tab.Favourites -> "${plural(favStops.size, "stop", zh = "個巴士站")} · ${plural(favRoutes.size, "bus", "buses", zh = "條路線")}" to pal.accent
+            Tab.Favourites -> app.busarrivals.ui.favouritesProblem(favTimes.values, online, now)?.let { it to pal.negative } ?: "${plural(favStops.size, "stop", zh = "個巴士站")} · ${plural(favRoutes.size, "bus", "buses", zh = "條路線")}" to pal.accent
             Tab.About -> tr("Version ", "版本 ") + vm.currentVersion to (if (update is UpdateState.Available) pal.warning else pal.positive)
         }
         val header: @Composable () -> Unit = {
@@ -391,7 +398,8 @@ class MainActivity : ComponentActivity() {
                     else -> null
                 }
                 TopBar(status, color, onRefresh = if (tab == Tab.Stop || tab == Tab.Favourites || tab == Tab.Routes) ({ vm.refresh() }) else null, detail = detail, mark = mark)
-                app.busarrivals.ui.TabTitle(tab)
+                // A stop's own name is the title of its page.
+                if (tab != Tab.Stop || openStop == null) app.busarrivals.ui.TabTitle(tab)
             }
         }
 
@@ -436,10 +444,11 @@ class MainActivity : ComponentActivity() {
                         isFavRoute = { r -> s != null && vm.savedRoutes(s, r, favRoutes).isNotEmpty() },
                         distance = if (s != null && me != null) Geo.metres(me!!, s) else null,
                         waitingForIndex = s?.co == Company.CTB && index !is IndexState.Ready,
-                        destQuery = destQuery, destLines = destLines, destLoading = destPending.isNotEmpty(),
+                        destQuery = destQuery, destLines = destLines, destLoading = arrivals.rows.any { app.busarrivals.data.Destination.routeOf(it).key in destPending },
                     ),
                     object : StopActions {
                         override fun setSort(s: ArrivalSort) { vm.setSort(s) }
+                        override fun retry() { vm.refresh() }
                         override fun setDestQuery(q: String) { vm.setDestQuery(q) }
                         override fun toggleFavStop() { stop?.let { vm.toggleFavStop(it) } }
                         override fun toggleFavRoute(r: RouteArrivals) { stop?.let { vm.toggleFavRoute(it, r) } }

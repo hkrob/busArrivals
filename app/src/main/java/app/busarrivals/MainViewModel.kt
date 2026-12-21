@@ -266,6 +266,9 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
                         }
                     }
                 }
+                // The filter compares stops as shown, which may just have changed. The ids are kept, so this asks for nothing new.
+                _destLines.value = emptyMap()
+                loadDestLines()
             }
         }
     }
@@ -398,6 +401,8 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         // Back on screen: pick up the daily stop list if this process has outlived the last one.
         if (v && !foreground) c.stops.start()
         foreground = v
+        // Count from now, not from when the app was left.
+        if (v) _now.value = Instant.now()
         restartPolling()
     }
 

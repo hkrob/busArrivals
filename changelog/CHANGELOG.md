@@ -4,6 +4,15 @@ Newest first. Each "## version" section is used for that version's GitHub releas
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 The "> " line under each heading is a short summary; What's new shows only that for older releases.
 
+## 2.5.0
+> Honest times when offline, and a clearer stop page
+- Without a connection, a bus that has already gone no longer stays on screen as "Due", and the page says when its times are from. It no longer says "Live" over old times, or "showing last times" when there are none.
+- If a stop's times can't be loaded, there's a "Try again" button. Favourites also says when its times couldn't be refreshed.
+- A stop's page is more compact, so its buses start higher up. "即將到站" no longer squeezes out where the bus is going.
+- The dark map keeps its real colours: parks are green, not purple. The "Google Maps" button on small maps is easier to tap.
+- The "Going to" filter keeps working when KMB's and Citybus's stops start being shown as one while you use it.
+- Going back from a bus, a route or another tab returns you to where you were in the list, not to the top.
+
 ## 2.4.2
 > Updates no longer interrupt you
 - Fixed: an automatic update could close the app while you were using it, or stop a bus alert you had set. Updates now wait until the app is closed and no alert is running.

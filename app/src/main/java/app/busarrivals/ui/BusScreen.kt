@@ -117,7 +117,7 @@ fun BusContent(
 ) {
     val pal = Pal.current
     val d = ui.detail
-    val r = d.row
+    val r = Arrivals.current(d.row, ui.now)
     val line = d.line
     val list = rememberLazyListState()
     // Passed stops beyond the last couple fold into one row, so the bus and your stop sit right under the arrivals.
@@ -211,7 +211,7 @@ fun BusContent(
                 val key = "$i:${s.id}"
                 val stopMapHere = stopMap(s)
                 StopLineRow(
-                    s, RouteTrack.ourTime(line, i), stateOf(line, i), ui.lang, ui.now,
+                    s, RouteTrack.ourTime(line, i)?.takeIf { !Arrivals.gone(it, ui.now) }, stateOf(line, i), ui.lang, ui.now,
                     favourite = "${d.row.co.name}:${s.id}" in ui.favStopKeys, onLongPress = { actions.toggleStop(s) },
                     first = i == 0, last = i == line.stops.lastIndex,
                     busArriving = busHere && !line.busAtStop,
@@ -276,12 +276,13 @@ private fun busWhere(line: RouteLine, lang: Lang): String {
 @Composable
 private fun NextArrivals(ui: BusUi) {
     val pal = Pal.current
-    val r = ui.detail.row
+    val d = ui.detail
+    val r = Arrivals.current(d.row, ui.now)
     Header(tr("Next arrivals", "下一班車"))
     Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp)) {
         if (r.times.isEmpty()) {
             Text(
-                r.remark.of(ui.lang).ifBlank { if (ui.detail.loading) tr("Loading…", "載入中…") else tr("No buses due", "暫時沒有班次") },
+                r.remark.of(ui.lang).ifBlank { if (d.loading) tr("Loading…", "載入中…") else if ((d.error != null && d.updatedAt == null) || d.row.times.isNotEmpty()) tr("No current times", "沒有最新的到站時間") else tr("No buses due", "暫時沒有班次") },
                 color = pal.subtext, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp),
             )
             return

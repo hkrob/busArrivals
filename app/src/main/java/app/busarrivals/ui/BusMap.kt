@@ -39,6 +39,19 @@ import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.TilesOverlay
 
 /**
+ * The light map for dark themes: light and dark swapped but the same hues (parks stay green), the web app's
+ * invert(1) hue-rotate(180deg).
+ */
+private val DARK_MAP = android.graphics.ColorMatrixColorFilter(
+    floatArrayOf(
+        0.574f, -1.43f, -0.144f, 0f, 255f,
+        -0.426f, -0.43f, -0.144f, 0f, 255f,
+        -0.426f, -1.43f, 0.856f, 0f, 255f,
+        0f, 0f, 0f, 1f, 0f,
+    ),
+)
+
+/**
  * The Lands Department's map tiles (geodata.gov.hk), the government's own base map. No key needed.
  * The base map has no text; names come from a separate label layer in English or Chinese.
  */
@@ -223,9 +236,11 @@ fun BusMap(
 
     // Tint the light map for dark themes.
     LaunchedEffect(dark, labels) {
-        val filter = if (dark) TilesOverlay.INVERT_COLORS else null
+        val filter = if (dark) DARK_MAP else null
         map.overlayManager.tilesOverlay.setColorFilter(filter)
         labels.setColorFilter(filter)
+        // The credit is drawn over the map, not filtered with it.
+        map.overlays.filterIsInstance<org.osmdroid.views.overlay.CopyrightOverlay>().forEach { it.setTextColor(if (dark) 0xFFC6C6C8.toInt() else 0xFF34363B.toInt()) }
         map.invalidate()
     }
     LaunchedEffect(stops, favKeys, me, lang, highlight) {
@@ -318,9 +333,11 @@ fun StopMap(stop: Stop, me: LatLon?, dark: Boolean, lang: Lang, accent: androidx
         map.invalidate()
     }
     LaunchedEffect(dark, labels) {
-        val filter = if (dark) TilesOverlay.INVERT_COLORS else null
+        val filter = if (dark) DARK_MAP else null
         map.overlayManager.tilesOverlay.setColorFilter(filter)
         labels.setColorFilter(filter)
+        // The credit is drawn over the map, not filtered with it.
+        map.overlays.filterIsInstance<org.osmdroid.views.overlay.CopyrightOverlay>().forEach { it.setTextColor(if (dark) 0xFFC6C6C8.toInt() else 0xFF34363B.toInt()) }
         map.invalidate()
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle

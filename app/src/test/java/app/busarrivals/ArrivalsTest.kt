@@ -5,6 +5,7 @@ import app.busarrivals.data.Arrivals
 import app.busarrivals.data.Company
 import app.busarrivals.data.Eta
 import app.busarrivals.data.Feeds
+import app.busarrivals.data.JointInfo
 import app.busarrivals.data.Names
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,6 +33,26 @@ class ArrivalsTest {
         assertEquals(listOf(at(0), at(9)), r.times)
         assertEquals("Due", Arrivals.label(r.next!!, now))
         assertEquals("9 min", Arrivals.label(at(9), now))
+    }
+
+    @Test fun savedTimesDropBusesGoneSinceWithTheirCompaniesAndNotes() {
+        val r = Arrivals.group(listOf(eta("619", 2, 1, rmk = "Scheduled Bus"), eta("619", 12, 2), eta("619", 30, 3)), now).single()
+            .copy(cos = listOf(Company.KMB, Company.CTB, Company.KMB), partner = JointInfo(Company.CTB, Names("Theirs", ""), "O", local = true))
+        assertTrue(Arrivals.current(r, now) === r)
+        // A minute's grace, as when they're fetched: due at +2, still listed at +2:59, gone at +3.
+        assertEquals(listOf(at(2), at(12), at(30)), Arrivals.current(r, at(3).minusSeconds(1)).times)
+        val later = Arrivals.current(r, at(3))
+        assertEquals(listOf(at(12), at(30)), later.times)
+        assertEquals(listOf(Company.CTB, Company.KMB), later.cos)
+        assertEquals("Scheduled Bus", later.remark.en)
+        val gone = Arrivals.current(r, at(180))
+        assertEquals(emptyList<Instant>(), gone.times)
+        assertEquals(emptyList<Company>(), gone.cos)
+        assertEquals("", gone.remark.en + gone.partner!!.remark.en)
+        // Still the same bus, for favourites and the bus page.
+        assertTrue(gone.answersFor(Company.CTB, "619", "O", 1))
+        val noTimes = Arrivals.group(listOf(eta("N1", null, rmk = "Final bus has departed")), now).single()
+        assertEquals("Final bus has departed", Arrivals.current(noTimes, at(180)).remark.en)
     }
 
     @Test fun defaultSortIsNextBusThenRoutesWithoutTimesLast() {
