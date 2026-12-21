@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -87,6 +88,8 @@ interface StopActions {
     fun showOnMap() {}
     /** Opens this stop in Google Maps. */
     fun openInGoogleMaps() {}
+    /** Sends someone a link to this stop. */
+    fun share() {}
 }
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
@@ -148,6 +151,7 @@ fun StopContent(ui: StopUi, actions: StopActions, header: @Composable () -> Unit
                         Text(stop.name.main(ui.lang), color = pal.text, fontSize = 28.sp, fontWeight = FontWeight.Light, lineHeight = 34.sp, modifier = Modifier.semantics { heading() })
                         SecondName(stop.name, ui.lang, 20.sp, color = pal.text, maxLines = 2)
                     }
+                    IconBtn(androidx.compose.material.icons.Icons.Outlined.Share, tr("Share this stop", "分享此站"), actions::share, pal.keyText)
                     IconBtn(
                         if (ui.isFavourite) Icons.Filled.Star else Icons.Outlined.StarOutline,
                         if (ui.isFavourite) tr("Remove stop from favourites", "從收藏移除此站") else tr("Add stop to favourites", "收藏此站"),
@@ -235,7 +239,7 @@ private fun DestField(query: String, onChange: (String) -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, onClick: () -> Unit = {}, onLongPress: () -> Unit, subtitle: String? = null, speakSubtitle: Boolean = false, loading: Boolean = false) {
+fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, onClick: () -> Unit = {}, onLongPress: () -> Unit, subtitle: String? = null, speakSubtitle: Boolean = false, loading: Boolean = false, ownName: String? = null) {
     val pal = Pal.current
     val next = r.next
     val later = r.times.drop(1).take(2).map { Arrivals.minutes(it, now) }
@@ -246,7 +250,7 @@ fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, o
         else -> r.remark.of(lang)
     }
     fun whose(i: Int) = if (joint) " (" + r.coAt(i).name2 + ")" else ""
-    val spoken = tr("Route ", "路線 ") + r.route + tr(" to ", " 往 ") + r.dest.of(lang) + ", " +
+    val spoken = (ownName?.let { "$it, " } ?: "") + tr("Route ", "路線 ") + r.route + tr(" to ", " 往 ") + r.dest.of(lang) + ", " +
         (next?.let { Arrivals.label(it, now) + whose(0) } ?: if (loading) tr("loading", "載入中") else tr("no time given", "沒有時間")) +
         (if (later.isNotEmpty()) ", " + tr("then ", "其後 ") + later.mapIndexed { i, m -> "$m" + tr(" min", " 分鐘") + whose(i + 1) }.joinToString(", ") else "") +
         (if (speakSubtitle && subtitle != null) ", $subtitle" else "") +
@@ -262,10 +266,11 @@ fun ArrivalRow(r: RouteArrivals, lang: Lang, now: Instant, favourite: Boolean, o
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("→ " + r.dest.main(lang), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(ownName ?: ("→ " + r.dest.main(lang)), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (favourite) Icon(Icons.Filled.Star, null, tint = pal.warning, modifier = Modifier.padding(start = 6.dp).size(16.dp))
             }
-            SecondName(r.dest, lang, 14.sp, color = pal.text, modifier = Modifier.padding(start = 18.dp))
+            if (ownName != null) Text("→ " + r.dest.of(lang), color = pal.subtext, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            else SecondName(r.dest, lang, 14.sp, color = pal.text, modifier = Modifier.padding(start = 18.dp))
             if (joint && later.isNotEmpty()) {
                 val text = androidx.compose.ui.text.buildAnnotatedString {
                     subtitle?.let { append("$it · ") }

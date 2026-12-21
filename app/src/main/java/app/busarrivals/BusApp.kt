@@ -30,6 +30,7 @@ class AppContainer(context: Context) {
     val etas = EtaRepository(http, stops, joint)
     val routes = app.busarrivals.data.RouteRepository(http, stops)
     val catalog = app.busarrivals.data.RouteCatalog(http, stops, java.io.File(context.filesDir, "routes"))
+    val arrivals = app.busarrivals.data.ArrivalsStore(java.io.File(context.filesDir, "arrivals"))
     val updater = Updater(context.applicationContext, settings)
 }
 

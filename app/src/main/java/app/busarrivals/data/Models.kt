@@ -148,7 +148,11 @@ data class RouteArrivals(
 }
 
 @Serializable
-data class FavStop(val co: Company, val id: String, val name: Names, val lat: Double, val lon: Double) {
+data class FavStop(
+    val co: Company, val id: String, val name: Names, val lat: Double, val lon: Double,
+    /** The owner's own name for it, on the Favourites page only. */
+    val label: String? = null,
+) {
     val key get() = "${co.name}:$id"
     fun toStop() = Stop(co, id, name, lat, lon)
 
@@ -166,6 +170,8 @@ data class FavRoute(
     val serviceType: Int,
     val dest: Names,
     val stop: FavStop,
+    /** The owner's own name for it, on the Favourites page only. */
+    val label: String? = null,
 ) {
     val key get() = key(co, route, dir, serviceType, stop.key)
 

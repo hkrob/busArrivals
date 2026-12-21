@@ -112,6 +112,8 @@ class MainActivity : ComponentActivity() {
     /** A tap on the widget: busarrivals://bus/<favourite key>, or busarrivals://favourites. */
     private fun openFromWidget(intent: Intent?) {
         val uri = intent?.data ?: return
+        // A shared stop's link: https://bus.robcloud.org/stop/KMB/<id> (the manifest lets no other address through).
+        if (uri.scheme == "https") { intent.data = null; vm.openLink(app.busarrivals.data.StopLink.key(uri.path)); return }
         if (uri.scheme != "busarrivals") return
         intent.data = null
         when (uri.host) {
@@ -456,6 +458,7 @@ class MainActivity : ComponentActivity() {
                         override fun goHome() = vm.selectTab(Tab.Home)
                         override fun showOnMap() { stop?.let { vm.showOnMap(it) } }
                         override fun openInGoogleMaps() { stop?.let { openGoogleMaps(it) } }
+                        override fun share() { stop?.let { shareStop(it, it.name.of(lang)) } }
                     },
                     header,
                     map = s?.let { st -> { mod -> app.busarrivals.ui.StopMap(st, me, dark, lang, pal.accent, mod) } },
@@ -486,12 +489,16 @@ class MainActivity : ComponentActivity() {
                 val favArrivals by vm.favArrivals.collectAsState()
                 Refreshable({ vm.refresh() }) {
                 FavouritesContent(
-                    FavouritesUi(favStops.distinctBy { vm.findStop(it.key)?.key ?: it.key }, favRoutes, favArrivals, lang, now, shown = { vm.findStop(it.key) ?: it.toStop() }),
+                    FavouritesUi(vm.favStopRows(favStops), favRoutes, favArrivals, lang, now, shown = { vm.findStop(it.key) ?: it.toStop() }, editing = vm.favEditing.collectAsState().value),
                     object : FavouritesActions {
                         override fun openStop(s: FavStop) = vm.openStop(s.toStop())
                         override fun openBus(f: FavRoute, r: RouteArrivals) = vm.openBus(f.stop.toStop(), r)
                         override fun removeStop(s: FavStop) { vm.toggleFavStop(s.toStop()) }
                         override fun removeRoute(r: FavRoute) { vm.removeFavRoute(r) }
+                        override fun setEditing(v: Boolean) = vm.setFavEditing(v)
+                        override fun moveStop(s: FavStop, by: Int) = vm.moveFavStop(s, by)
+                        override fun renameStop(s: FavStop, label: String) = vm.renameFavStop(s, label)
+                        override fun renameRoute(r: FavRoute, label: String) = vm.renameFavRoute(r, label)
                         override fun goHome() = vm.selectTab(Tab.Home)
                     },
                     header,
@@ -542,6 +549,13 @@ class MainActivity : ComponentActivity() {
     }
 
     /** The stop in Google Maps: its app if installed (it opens google.com/maps links), otherwise the browser. */
+    private fun shareStop(s: Stop, name: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, name)
+            .putExtra(Intent.EXTRA_TEXT, name + "\n" + app.busarrivals.data.StopLink.of(s))
+        runCatching { startActivity(Intent.createChooser(send, null)) }
+    }
+
     private fun openGoogleMaps(s: Stop) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(app.busarrivals.data.Geo.googleMapsUrl(s.lat, s.lon)))) }
     }

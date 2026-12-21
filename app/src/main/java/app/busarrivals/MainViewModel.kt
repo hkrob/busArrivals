@@ -9,6 +9,7 @@ import app.busarrivals.data.Company
 import app.busarrivals.ui.LiveCheck
 import app.busarrivals.data.Names
 import app.busarrivals.data.FavRoute
+import app.busarrivals.data.Favourites
 import app.busarrivals.data.Geo
 import app.busarrivals.ui.HkMap
 import app.busarrivals.ui.MapCamera
@@ -322,7 +323,16 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         c.updater.check()
     }
 
+    private val _favEditing = MutableStateFlow(false)
+    /** The Favourites page's edit mode; leaving the page ends it. */
+    val favEditing: StateFlow<Boolean> = _favEditing.asStateFlow()
+    fun setFavEditing(v: Boolean) { _favEditing.value = v }
+
+    private var linkRun = 0
+
     fun selectTab(t: Tab) {
+        linkRun++ // whoever goes elsewhere no longer wants the link's stop
+        _favEditing.value = false
         _bus.value = null
         _tab.value = t
         if (t == Tab.Routes) loadRoutes()
@@ -457,12 +467,38 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         }
     }
 
-    fun openStop(s: Stop) {
+    fun openStop(which: Stop) {
+        // As now known: a favourite is saved as one company's stop, and may be shown as a stand both share.
+        val s = c.stops.resolve(which)
         if (_mapPin.value != s.key) _mapPin.value = null
         if (_stop.value?.key != s.key) { _arrivals.value = StopArrivals(loading = true); _destQuery.value = "" }
         _stop.value = s
         viewModelScope.launch { c.settings.setStop(s) }
         selectTab(Tab.Stop)
+    }
+
+    /**
+     * Opens a shared link's stop ("KMB:id"; null: a damaged link). The stop list may still be on its way, on a first
+     * start all of it, so this waits for the stop to turn up.
+     */
+    fun openLink(key: String?) = viewModelScope.launch {
+        val run = ++linkRun
+        fun open(): Boolean {
+            if (run != linkRun) return true
+            openStop(key?.let(c.stops::find) ?: return false)
+            return true
+        }
+        if (key != null) {
+            c.stops.loadCached()
+            if (open()) return@launch
+            val watch = launch { c.stops.stops.collect { open() } }
+            c.stops.start().join()
+            watch.cancel()
+            if (open()) return@launch
+        }
+        selectTab(Tab.Home)
+        say(if (key != null && c.stops.stops.value.isEmpty()) tr("Couldn't open the stop. Check your connection.", "無法打開巴士站，請檢查網絡連線。")
+            else tr("That link's stop couldn't be found", "找不到連結中的巴士站"))
     }
 
     /** Refreshes whatever the current tab shows, every 30 s, only while the app is on screen. */
@@ -499,17 +535,29 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         val now = Instant.now()
         _now.value = now
         StopArrivals(c.etas.withPartners(s, Arrivals.group(etas, now), now, etas), now, loading = false, error = null)
+            .also { r -> c.scope.launch { c.arrivals.save(s.key, r.rows, now) } }
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
         // Keep the last good times on screen; just say they couldn't be refreshed.
         previous.copy(loading = false, error = tr("Couldn't refresh. Check your connection.", "無法更新，請檢查網絡連線。"))
     }
 
+    private var stopRun = 0
+
     private suspend fun refreshStop() {
         val s = _stop.value ?: return
+        val run = ++stopRun
+        // A later refresh, or another stop opened since, replaces this one: its answer is dropped.
+        fun mine() = run == stopRun && _stop.value?.key == s.key
         _arrivals.update { it.copy(loading = true) }
+        if (_arrivals.value.updatedAt == null) {
+            // The last times saved for this stop show at once (marked as old) while fresh ones load, and stay if that fails.
+            val saved = c.arrivals.load(s.key)
+            if (!mine()) return
+            saved?.let { (rows, at) -> _arrivals.value = StopArrivals(rows, at, loading = true) }
+        }
         val result = load(s, _arrivals.value)
-        if (_stop.value?.key == s.key) { _arrivals.value = result; loadDestLines() }
+        if (mine()) { _arrivals.value = result; loadDestLines() }
     }
 
     private suspend fun refreshFavourites() {
@@ -522,6 +570,10 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
         kotlinx.coroutines.coroutineScope {
             wanted.forEach { f ->
                 launch {
+                    if (_favArrivals.value[f.key]?.updatedAt == null) c.arrivals.load(f.key)?.let { (rows, at) ->
+                        // Only while there's nothing newer.
+                        _favArrivals.update { if (it[f.key]?.updatedAt == null) it + (f.key to StopArrivals(rows, at, loading = true)) else it }
+                    }
                     val r = load(f.toStop(), _favArrivals.value[f.key] ?: StopArrivals())
                     _favArrivals.update { it + (f.key to r) }
                 }
@@ -543,11 +595,18 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     }
 
     fun toggleFavStop(s: Stop) = viewModelScope.launch {
-        val mine = savedAs(s, c.settings.favStops.first())
+        val before = c.settings.favStops.first()
+        val mine = savedAs(s, before)
         val added = mine.isEmpty()
         val changed = if (added) listOf(FavStop.of(s)) else mine
         changed.forEach { c.settings.toggleFavStop(it) }
-        val undo = { viewModelScope.launch { changed.forEach { c.settings.toggleFavStop(it) } }; Unit }
+        val undo = {
+            viewModelScope.launch {
+                if (added) changed.forEach { c.settings.toggleFavStop(it) }
+                else c.settings.editFavStops { now -> Favourites.restored(before, now) { it.key } }
+            }
+            Unit
+        }
         say(if (added) tr("Added ${s.name.of(settings.value.lang)} to favourites", "已收藏 ${s.name.of(settings.value.lang)}") else tr("Removed ${s.name.of(settings.value.lang)} from favourites", "已從收藏移除 ${s.name.of(settings.value.lang)}"), undo)
     }
 
@@ -561,18 +620,33 @@ class MainViewModel(app: Application, initial: Settings) : AndroidViewModel(app)
     }
 
     fun toggleFavRoute(s: Stop, r: RouteArrivals) = viewModelScope.launch {
-        val mine = savedRoutes(s, r, c.settings.favRoutes.first())
+        val before = c.settings.favRoutes.first()
+        val mine = savedRoutes(s, r, before)
         val added = mine.isEmpty()
         val changed = if (added) listOf(FavRoute(r.co, r.route, r.dir, r.serviceType, r.dest, FavStop.of(c.stops.resolve(s).standOf(r.co)))) else mine
         changed.forEach { c.settings.toggleFavRoute(it) }
-        val undo = { viewModelScope.launch { changed.forEach { c.settings.toggleFavRoute(it) } }; Unit }
+        val undo = {
+            viewModelScope.launch {
+                if (added) changed.forEach { c.settings.toggleFavRoute(it) }
+                else c.settings.editFavRoutes { now -> Favourites.restored(before, now) { it.key } }
+            }
+            Unit
+        }
         say(if (added) tr("Added route ${r.route} to favourites", "已收藏路線 ${r.route}") else tr("Removed route ${r.route} from favourites", "已從收藏移除路線 ${r.route}"), undo)
     }
 
     fun removeFavRoute(f: FavRoute) = viewModelScope.launch {
+        val before = c.settings.favRoutes.first()
         c.settings.toggleFavRoute(f)
-        say(tr("Removed route ${f.route} from favourites", "已從收藏移除路線 ${f.route}")) { viewModelScope.launch { c.settings.toggleFavRoute(f) } }
+        say(tr("Removed route ${f.route} from favourites", "已從收藏移除路線 ${f.route}")) { viewModelScope.launch { c.settings.editFavRoutes { now -> Favourites.restored(before, now) { it.key } } } }
     }
+
+    private fun shownKey(f: FavStop) = c.stops.find(f.key)?.key ?: f.key
+    /** The favourite stops as listed: a shared stand saved under both companies is one row. */
+    fun favStopRows(saved: List<FavStop>): List<FavStop> = Favourites.stopRows(saved, ::shownKey)
+    fun moveFavStop(f: FavStop, by: Int) { viewModelScope.launch { c.settings.editFavStops { Favourites.moveStop(it, f.key, by, ::shownKey) } } }
+    fun renameFavStop(f: FavStop, label: String) { viewModelScope.launch { c.settings.editFavStops { Favourites.labelStop(it, f.key, label, ::shownKey) } } }
+    fun renameFavRoute(f: FavRoute, label: String) { viewModelScope.launch { c.settings.editFavRoutes { Favourites.labelRoute(it, f.key, label) } } }
 
     /** The stop for "CO:id", including merged-away ids. */
     fun findStop(key: String): Stop? = c.stops.find(key)

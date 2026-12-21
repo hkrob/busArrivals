@@ -4,6 +4,14 @@ Newest first. Each "## version" section is used for that version's GitHub releas
 and for "What's new" on the app's About tab, so write it for people, not for developers.
 The "> " line under each heading is a short summary; What's new shows only that for older releases.
 
+## 2.6.0
+> Share a stop, arrange your favourites, and see saved times offline
+- Share a stop: the new button beside the star sends its name and a link that opens it, in the web app or in the Android app.
+- Favourites has an "Edit" button: put your stops in your own order, and give stops and buses your own names, such as Home or To work. The real name stays underneath, and buses still list the next one first.
+- Undoing a removed favourite puts it back where it was.
+- Without a connection, a stop you've opened before shows its last times, even after the app was closed, and says when they're from.
+- Fixed: a stop both companies share, opened from Favourites, was marked as only one company's.
+
 ## 2.5.0
 > Honest times when offline, and a clearer stop page
 - Without a connection, a bus that has already gone no longer stays on screen as "Due", and the page says when its times are from. It no longer says "Live" over old times, or "showing last times" when there are none.

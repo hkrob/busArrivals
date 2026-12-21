@@ -34,6 +34,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Shared stops. Verified against the website's /.well-known/assetlinks.json; only /stop/ opens the app. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="bus.robcloud.org" android:pathPrefix="/stop/" />
+            </intent-filter>
         </activity>
 
         <service android:name=".alert.AlertService" android:exported="false" android:foregroundServiceType="dataSync" />

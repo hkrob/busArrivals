@@ -54,9 +54,11 @@ object StopMerge {
     fun migrate(stops: List<FavStop>, routes: List<FavRoute>, find: (String) -> Stop?): Pair<List<FavStop>, List<FavRoute>>? {
         // Only within a company. A stop shown under the other company's stop (StandMerge) keeps its own key: the pairs
         // come from a table that can go away, and the favourite must still find its stop when it does.
-        fun fix(f: FavStop): FavStop = find(f.key)?.takeIf { it.key != f.key && it.co == f.co }?.let { FavStop.of(it) } ?: f
-        val newStops = stops.map(::fix).distinctBy { it.key }
-        val newRoutes = routes.map { r -> fix(r.stop).let { if (it === r.stop) r else r.copy(stop = it) } }.distinctBy { it.key }
+        fun fix(f: FavStop): FavStop = find(f.key)?.takeIf { it.key != f.key && it.co == f.co }?.let { FavStop.of(it).copy(label = f.label) } ?: f
+        // One of each, the first, with the first name anyone gave it.
+        val newStops = stops.map(::fix).groupBy { it.key }.values.map { g -> g.first().copy(label = g.firstNotNullOfOrNull { it.label }) }
+        val newRoutes = routes.map { r -> fix(r.stop).let { if (it === r.stop) r else r.copy(stop = it) } }
+            .groupBy { it.key }.values.map { g -> g.first().copy(label = g.firstNotNullOfOrNull { it.label }) }
         return if (newStops == stops && newRoutes == routes) null else newStops to newRoutes
     }
 }

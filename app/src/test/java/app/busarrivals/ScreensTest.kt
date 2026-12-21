@@ -270,6 +270,54 @@ class ScreensTest {
         assertEquals(listOf("open 001027", "remove 5C"), log)
     }
 
+    @Test fun favouritesCanBeMovedRenamedAndRemoved() {
+        val log = mutableListOf<String>()
+        val home = FavStop.of(starFerry).copy(label = "Home")
+        val other = FavStop.of(exchange)
+        val bus = FavRoute(Company.KMB, "5C", "O", 1, Names("Tsz Wan Shan (Central)", ""), FavStop.of(starFerry))
+        rule.setContent {
+            BusTheme(ThemeMode.Light, false) {
+                Box(Modifier.fillMaxSize().background(Pal.current.bg)) {
+                    FavouritesContent(FavouritesUi(listOf(home, other), listOf(bus), emptyMap(), Lang.En, now, editing = true), object : FavouritesActions {
+                        override fun openStop(s: FavStop) { log += "open" }
+                        override fun openBus(f: FavRoute, r: RouteArrivals) { log += "open" }
+                        override fun removeStop(s: FavStop) { log += "remove ${s.id}" }
+                        override fun removeRoute(r: FavRoute) { log += "remove ${r.route}" }
+                        override fun goHome() {}
+                        override fun setEditing(v: Boolean) { log += "editing $v" }
+                        override fun moveStop(s: FavStop, by: Int) { log += "move ${s.id} $by" }
+                        override fun renameStop(s: FavStop, label: String) { log += "name ${s.id} $label" }
+                        override fun renameRoute(r: FavRoute, label: String) { log += "name ${r.route} $label" }
+                    }) { Header(Tab.Favourites, "2 stops · 1 buses") }
+                }
+            }
+        }
+        shot("favourites-edit")
+        // The real name stays under the owner's own.
+        rule.onNodeWithText("Star Ferry Bus Terminus").assertExists()
+        rule.onNodeWithContentDescription("Move Home up").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Move Home down").performClick()
+        rule.onNodeWithContentDescription("Remove Exchange Square Bus Terminus").performClick()
+        rule.onNodeWithText("Done").performClick()
+        assertEquals(listOf("move ${home.id} 1", "remove ${other.id}", "editing false"), log)
+    }
+
+    @Test fun renamingAFavouriteStartsFromItsNameNow() {
+        val log = mutableListOf<String>()
+        rule.setContent {
+            BusTheme(ThemeMode.Light, false) {
+                app.busarrivals.ui.RenameForm("Star Ferry Bus Terminus", "Home", { log += "save $it" }, { log += "cancel" })
+            }
+        }
+        shot("favourites-rename")
+        rule.onNodeWithText("Save").performClick()
+        // The name is selected: typing replaces it.
+        rule.onNode(hasSetTextAction()).performTextInput("Work")
+        rule.onNodeWithText("Save").performClick()
+        rule.onNodeWithText("Cancel").performClick()
+        assertEquals(listOf("save Home", "save Work", "cancel"), log)
+    }
+
     @Test fun favouritesEmpty() {
         rule.setContent {
             BusTheme(ThemeMode.Dark, false) {
